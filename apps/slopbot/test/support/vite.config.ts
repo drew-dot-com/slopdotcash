@@ -15,6 +15,7 @@ export default defineConfig(
       disputes: "test/support/disputesWorker.vibe",
       history: "test/support/historyWorker.vibe",
       ready: "test/support/ready.vibe",
+      wanted: "test/support/wantedWorker.vibe",
     },
     outDir: ".cache/journeys",
   }),

@@ -1,0 +1,92 @@
+// spec/slopbot/wantedSuggestions.md, "Story: Suggest wanted issues for an owner to approve"
+import { assert, layer } from "@effect/vitest"
+import { Area, type AreaShape, areaLayer } from "@repo/platform/testing/area"
+import { internet } from "@repo/platform/testing/internet"
+import { type ProviderCall, providerFake } from "@repo/platform/testing/providers"
+import { journeyBuild } from "./support/journey.vibe"
+import { wantedWorld } from "./support/wantedWorld.ts"
+
+const t0 = Date.now()
+const dayMillis = 86_400_000
+const ago = (millis: number) => new Date(t0 - millis).toISOString()
+const providers = providerFake()
+const sonnet = (call: ProviderCall) => call.route === "surplus-anthropic" && call.model === "claude-sonnet-5.5"
+const projects = [
+  { projectId: "alpha", path: "ada/widgets", repositoryId: "8201", wantedIssues: true },
+  { projectId: "beta", path: "ada/gadgets", repositoryId: "8202", wantedIssues: true },
+  { projectId: "gamma", path: "ada/gizmos", repositoryId: "8203", wantedIssues: false },
+]
+
+const Wanted = Layer.unwrap(effect {
+  const github = try orDie(Effect.try(() => wantedWorld(t0)))
+  return areaLayer({
+    ...journeyBuild,
+    entry: "wanted",
+    d1: { SLOPBOT_DB: "slop-private" },
+    vars: { SLOPBOT_APP_ID: github.app.id, SLOPBOT_APP_PRIVATE_KEY: github.app.privateKeyPem, SURPLUS_API_KEY: "surplus-test-credential", TEST_PROJECTS: JSON.stringify(projects) },
+    internet: internet({ github: github.handler, providers: providers.handler }),
+  })
+})
+
+const picks = JSON.stringify({ picks: [
+  { number: 1, reason: "The issue names the file and the expected paragraph, so one pull request can finish it." },
+  { number: 99, reason: "Not a candidate." },
+  { number: 2, reason: "Security." },
+  { number: 3, reason: "Assigned." },
+  { number: 6, reason: "Too new." },
+  { number: 7, reason: "Skipped before." },
+  { number: 1, reason: "Repeated." },
+] })
+
+const drafts = JSON.stringify({ drafts: [
+  { title: "Add a test for the exported constant", body: "src/a.ts exports a with no test. Done: a test that imports a and checks its value.", kind: "tests", paths: ["src/a.ts"] },
+  { title: "Document the missing setup page", body: "docs/setup.md is referenced but absent.", kind: "docs", paths: ["docs/setup.md"] },
+  { title: "fix the broken link  in readme", body: "README.md links to a missing page.", kind: "code", paths: ["README.md"] },
+  { title: "Explain the config section in the guide", body: "docs/guide.md mentions a config section it never shows. Done: the section with one example.", kind: "docs", paths: ["docs/guide.md"] },
+  { title: "Document where the secret goes", body: "README.md never says where to put it.", kind: "docs", paths: ["README.md"] },
+] })
+
+const costColumns = "review_key, installation_id, call_kind, route_step, provider, requested_model, served_model, outcome, failure, input_tokens, cache_write_tokens, cache_read_tokens, output_tokens, price_version, cost_micro_usd, billed_micro_usdc, reconciliation, created_at"
+
+effect function same(actual: unknown, expected: unknown) {
+  try Effect.try(() => assert.deepStrictEqual(actual, expected))
+}
+
+effect function tick(area: AreaShape) {
+  const answer = try area.request("/test/wanted/run", { method: "POST", json: {}, headers: { "x-test-now": String(t0) } })
+  return (answer.body as { readonly outcome?: string }).outcome
+}
+
+effect function surplusCall(area: AreaShape, outcome: "ok" | "failed", failure: string | null) {
+  try area.sql(`INSERT INTO slopbot_costs (${costColumns}) VALUES ('review:other', 9401, 'triage', 1, 'surplus', 'claude-sonnet-5.5', NULL, ?, ?, 1, 0, 0, 1, 'v', 0, 0, 'estimated', ?)`, outcome, failure, new Date(t0).toISOString())
+}
+
+layer(Wanted, { excludeTestServices: true, timeout: "240 seconds" })((it) => {
+  it.effect('Suggest wanted issues for an owner to approve: candidates only, drafts with real files, spacing, and no call while spending is refused (spec/slopbot/wantedSuggestions.md, "Story: Suggest wanted issues for an owner to approve"; spec/slopbot/wantedSuggestions.md, "The model\'s picks are kept only when they name a candidate, once each, within the room"; spec/slopbot/wantedSuggestions.md, "A draft is kept only with a real file, a new title and no security wording"; spec/slopbot/wantedSuggestions.md, "Suggestions give way to reviews: no call while spending is refused, and a refused run stores nothing"; spec/slopbot/wantedSuggestions.md, "A repository is due while it has fewer than 3 open wanted or pending, at most once every 7 days")', () => effect {
+    const area = try Area
+    try area.sql("INSERT INTO wanted_suggestions (id, project_id, repository, repository_node_id, kind, issue_number, title, title_key, reason, state, created_at, decided_at, decided_by) VALUES ('ws_skipped', 'alpha', 'ada/widgets', 'R_8201', 'existing', 7, 'Rename the build script', 'rename the build script', 'Earlier.', 'skipped', ?, ?, '100')", ago(5 * dayMillis), ago(4 * dayMillis))
+    const before = providers.calls.length
+    providers.reply(sonnet, { text: picks })
+    providers.reply(sonnet, { text: drafts })
+    const first = try tick(area)
+    try surplusCall(area, "failed", "provider budget exhausted")
+    const refused = try tick(area)
+    const refusedRuns = try area.sql("SELECT project_id FROM wanted_suggestion_runs WHERE project_id = 'beta'")
+    try surplusCall(area, "ok", null)
+    providers.reply(sonnet, { text: JSON.stringify({ drafts: [] }) })
+    const third = try tick(area)
+    const fourth = try tick(area)
+    const suggestions = try area.sql("SELECT project_id, kind, issue_number, title, draft_kind, reason IS NOT NULL AS reasoned, repository_node_id, state FROM wanted_suggestions WHERE state = 'pending' ORDER BY project_id, kind, issue_number, title")
+    const runs = try area.sql("SELECT project_id, repository, outcome FROM wanted_suggestion_runs ORDER BY project_id")
+    const costs = try area.sql("SELECT call_kind, COUNT(*) AS calls FROM slopbot_costs WHERE review_key LIKE 'wanted-suggestions:%' GROUP BY call_kind")
+    try same([first, refused, refusedRuns, third, fourth], ["suggested", "skipped", [], "none", "nothing-due"])
+    try same(suggestions, [
+      { project_id: "alpha", kind: "draft", issue_number: null, title: "Add a test for the exported constant", draft_kind: "tests", reasoned: 0, repository_node_id: "R_8201", state: "pending" },
+      { project_id: "alpha", kind: "draft", issue_number: null, title: "Explain the config section in the guide", draft_kind: "docs", reasoned: 0, repository_node_id: "R_8201", state: "pending" },
+      { project_id: "alpha", kind: "existing", issue_number: 1, title: "Document the retry flag", draft_kind: null, reasoned: 1, repository_node_id: "R_8201", state: "pending" },
+    ])
+    try same(runs, [{ project_id: "alpha", repository: "ada/widgets", outcome: "suggested" }, { project_id: "beta", repository: "ada/gadgets", outcome: "none" }])
+    try same(costs, [{ call_kind: "suggestion", calls: 3 }])
+    try same(providers.calls.length - before, 3)
+  })
+})

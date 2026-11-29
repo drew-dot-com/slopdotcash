@@ -1,0 +1,103 @@
+// spec/slopbot/wantedSuggestions.md, "Story: Suggest wanted issues for an owner to approve"
+import type { D1Database } from "@repo/platform/bindings"
+import { jsonVar } from "@repo/platform/config"
+import { webCrypto } from "@repo/platform/crypto"
+import { d1 } from "@repo/platform/d1"
+import { githubApp } from "@repo/platform/github/app"
+import { Caller, Unauthenticated, answered, json, outbound } from "@repo/platform/http"
+import { settableClock } from "@repo/platform/testing/clock"
+import { worker } from "@repo/platform/worker"
+import { type ProjectView, Registry, RegistryManifests } from "@repo/ports/backend"
+import { routeProviders } from "../../src/route/route.vibe"
+import { suggestWantedIssues } from "../../src/wanted/run.vibe"
+
+export interface Env {
+  readonly SLOPBOT_DB: D1Database
+  readonly SLOPBOT_APP_ID: string
+  readonly SLOPBOT_APP_PRIVATE_KEY: string
+  readonly SURPLUS_API_KEY?: string
+  readonly ORBIO_API_KEY?: string
+  readonly TEST_PROJECTS: string
+}
+
+schema TestProject {
+  readonly projectId: string
+  readonly path: string
+  readonly repositoryId: string
+  readonly wantedIssues: boolean
+}
+
+const TestProjects = Schema.Array(TestProject)
+
+function viewOf(project: typeof TestProject.Type): ProjectView {
+  return {
+    projectId: project.projectId,
+    revision: 1,
+    manifestSha256: "0".repeat(64),
+    rowStatus: "Active",
+    manifestStatus: "Active",
+    listingTier: "Community",
+    retirement: "NotRetired",
+    stewardGithubId: "100",
+    stewardAccount: "UserSteward",
+    listing: { fromApplication: false },
+    repositories: [{ id: project.repositoryId, nodeId: `R_${project.repositoryId}`, fullName: project.path, integrationBranch: "main", aliases: [] }],
+    closureConsent: false,
+  }
+}
+
+function registryOver(text: string) {
+  return Layer.unwrap(effect {
+    const projects = try jsonVar("TEST_PROJECTS", text, TestProjects)
+    const manifestOf = (project: typeof TestProject.Type) => ({
+      projectId: project.projectId,
+      active: true,
+      revision: 1,
+      manifest: JSON.stringify({ slopbot: { wantedIssues: project.wantedIssues } }),
+      manifestSha256: "0".repeat(64),
+      updatedAt: "2026-11-01T00:00:00.000Z",
+    })
+    const unused = () => Effect.die(new Error("the wanted-suggestion journeys read only active projects"))
+    return Layer.mergeAll(
+      Layer.succeed(Registry, {
+        project: unused,
+        byRepository: unused,
+        byPath: unused,
+        active: () => effect { return projects.map(viewOf) },
+        pausedProjects: unused,
+        appendVaultRegistration: unused,
+        fence: unused,
+      }),
+      Layer.succeed(RegistryManifests, {
+        current: () => effect { return projects.map(manifestOf) },
+        project: unused,
+      }),
+    )
+  })
+}
+
+const callerFixture = Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })
+
+effect function ran() {
+  return try answered(effect {
+    const http = try HttpServerRequest.HttpServerRequest
+    const clock = settableClock(Number(http.headers["x-test-now"] ?? "0")).layer
+    provide clock {
+      return json({ outcome: try suggestWantedIssues() })
+    }
+  })
+}
+
+function services(env: Env) {
+  return Layer.mergeAll(
+    d1(env.SLOPBOT_DB),
+    webCrypto,
+    outbound,
+    callerFixture,
+    Layer.provide(githubApp({ appId: env.SLOPBOT_APP_ID, privateKey: Redacted.make(env.SLOPBOT_APP_PRIVATE_KEY), userAgent: "slopbot" }), outbound),
+    Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto)),
+    registryOver(env.TEST_PROJECTS),
+  )
+}
+
+export default worker({ services, routes: HttpRouter.add("POST", "/test/wanted/run", ran()) })
