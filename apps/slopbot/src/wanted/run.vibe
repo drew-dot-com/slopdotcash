@@ -1,0 +1,199 @@
+// spec/slopbot/wantedSuggestions.md, "Story: Suggest wanted issues for an owner to approve"; spec/slopbot/wantedSuggestions.md, "A run suggests only enough to bring the repository to 5, and never past 5 pending"; spec/slopbot/wantedSuggestions.md, "An existing issue is a candidate only when an outside contributor could take it now"; spec/slopbot/wantedSuggestions.md, "The model's picks are kept only when they name a candidate, once each, within the room"; spec/slopbot/wantedSuggestions.md, "New issues are drafted only when the picks leave the repository short of 3"; spec/slopbot/wantedSuggestions.md, "A draft is kept only with a real file, a new title and no security wording"; spec/slopbot/wantedSuggestions.md, "Suggestions give way to reviews: no call while spending is refused, and a refused run stores nothing"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { randomId } from "@repo/platform/crypto"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { GitHubApp, type Scope } from "@repo/platform/github/app"
+import { type DraftFacts, type IssueFacts, type RunOutcome, candidateIssue, draftBlockedWords, draftKept, draftKinds, draftsWanted, dueBelow, issueSecurityWords, keptPicks, mayCallModel, outcomeName, pendingState, reasonLength, runRowWritten, runsLeft, suggestionRoom } from "../../gen/slopbot__wantedSuggestions.effect.vibe"
+import { recordCalls } from "../route/calls.vibe"
+import { type Output, type Prompt, runRoute } from "../route/route.vibe"
+import { type Target, claimRun, dueTarget, finishRun, pendingCount, pruneRuns, releaseRun, runsToday, spendGate, wantedLabel, wantedTargets } from "./due.vibe"
+import { type IssueRead, type OpenIssue, WantedReadFailed, issueRead, repositoryRead } from "./github.vibe"
+import { type DraftAnswer, type DraftKind, draftOutput, draftPrompt, pickOutput, pickPrompt } from "./prompt.vibe"
+
+schema PriorRow { issue_number: number | null; title_key: string }
+
+interface Prior {
+  readonly numbers: ReadonlySet<number>
+  readonly titleKeys: ReadonlySet<string>
+}
+
+interface Run {
+  readonly target: Target
+  readonly owner: string
+  readonly name: string
+  readonly installationId: number
+  readonly now: string
+  readonly nowMillis: number
+}
+
+type Called<T> = { readonly kind: "answered"; readonly verdict: T } | { readonly kind: "stopped"; readonly outcome: RunOutcome }
+
+export function titleKey(title: string) {
+  return title.trim().toLowerCase().replace(/\s+/gu, " ")
+}
+
+function wordsOf(text: string) {
+  return text.toLowerCase().match(/[a-z0-9]+/gu) ?? []
+}
+
+function blockedWordIn(texts: ReadonlyArray<string>) {
+  return texts.some((text) => wordsOf(text).some((word) => draftBlockedWords.some((blocked) => word === blocked || word === `${blocked}s`)))
+}
+
+function securityWordIn(issue: OpenIssue) {
+  return [issue.title, ...issue.labels].some((text) => issueSecurityWords.some((word) => text.toLowerCase().includes(word)))
+}
+
+function issueFacts(issue: OpenIssue, nowMillis: number, prior: Prior): IssueFacts {
+  return {
+    pull: false,
+    locked: issue.locked,
+    assigned: issue.assigned,
+    wantedLabel: issue.labels.some((label) => label.toLowerCase() === wantedLabel),
+    closingPull: issue.closingPull,
+    suggestedBefore: prior.numbers.has(issue.number),
+    securityWord: securityWordIn(issue),
+    ageSeconds: Math.floor((nowMillis - millisOf(issue.createdAt)) / 1000),
+    idleSeconds: Math.floor((nowMillis - millisOf(issue.updatedAt)) / 1000),
+  }
+}
+
+effect function priorOf(target: Target) {
+  const found = try rows(PriorRow, sql`SELECT issue_number, title_key FROM wanted_suggestions WHERE project_id = ${target.projectId} AND repository = ${target.repository}`)
+  const numbers = new Set<number>()
+  for (const row of found) if (row.issue_number !== null) numbers.add(row.issue_number)
+  return { numbers, titleKeys: new Set(found.map((row) => row.title_key)) } satisfies Prior
+}
+
+effect function modelMayCall(nowMillis: number) {
+  const gate = try spendGate(nowMillis)
+  return mayCallModel(gate.blockInForce, gate.refusalInForce)
+}
+
+effect function called<T>(run: Run, step: string, prompt: Prompt, output: Output<T>) {
+  const routed = try runRoute(prompt, "medium", output, () => effect { return try modelMayCall(try Clock.currentTimeMillis) })
+  try recordCalls(`wanted-suggestions:${run.target.projectId}:${run.target.repository}:${run.now}:${step}`, run.installationId, "suggestion", routed.calls)
+  if (routed.kind === "answered") return { kind: "answered", verdict: routed.verdict } satisfies Called<T>
+  const outcome: RunOutcome = routed.kind === "budgetBlocked" || routed.kind === "registryChanged" ? "RunSkippedForSpend" : "RunCallFailed"
+  return { kind: "stopped", outcome } satisfies Called<T>
+}
+
+effect function insertExisting(run: Run, issue: OpenIssue, reason: string) {
+  const { target } = run
+  return try (try D1).run(sql`INSERT INTO wanted_suggestions (id, project_id, repository, repository_node_id, kind, issue_number, title, title_key, reason, state, created_at)
+    VALUES (${`ws_${try randomId()}`}, ${target.projectId}, ${target.repository}, ${target.nodeId}, 'existing', ${issue.number}, ${issue.title.slice(0, 300)}, ${titleKey(issue.title).slice(0, 300)}, ${reason}, ${pendingState}, ${run.now})
+    ON CONFLICT DO NOTHING`)
+}
+
+effect function insertDraft(run: Run, draft: { readonly title: string; readonly body: string; readonly kind: DraftKind }) {
+  const { target } = run
+  return try (try D1).run(sql`INSERT INTO wanted_suggestions (id, project_id, repository, repository_node_id, kind, title, body, draft_kind, title_key, state, created_at)
+    VALUES (${`ws_${try randomId()}`}, ${target.projectId}, ${target.repository}, ${target.nodeId}, 'draft', ${draft.title}, ${draft.body}, ${draft.kind}, ${titleKey(draft.title)}, ${pendingState}, ${run.now})
+    ON CONFLICT DO NOTHING`)
+}
+
+effect function pickExisting(run: Run, read: IssueRead, prior: Prior, room: number) {
+  const candidates = read.issues.filter((issue) => candidateIssue(issueFacts(issue, run.nowMillis, prior)))
+  if (candidates.length === 0 || room === 0) return { kind: "answered", verdict: 0 } satisfies Called<number>
+  const answer = try called(run, "pick", pickPrompt(run.target.repository, room, candidates), pickOutput)
+  if (answer.kind === "stopped") return answer
+  const reasons = new Map<number, string>()
+  for (const pick of answer.verdict.picks) {
+    const reason = pick.reason.trim()
+    if (reason.length >= 1 && reason.length <= reasonLength && !reasons.has(pick.number)) reasons.set(pick.number, reason)
+  }
+  const kept = keptPicks(candidates.map((issue) => issue.number), answer.verdict.picks.map((pick) => pick.number).filter((number) => reasons.has(number)), room)
+  let stored = 0
+  for (const number of kept) {
+    const issue = candidates.find((candidate) => candidate.number === number)
+    const reason = reasons.get(number)
+    if (issue !== undefined && reason !== undefined) stored += try insertExisting(run, issue, reason)
+  }
+  return { kind: "answered", verdict: stored } satisfies Called<number>
+}
+
+function draftFacts(draft: DraftAnswer["drafts"][number], paths: ReadonlySet<string>, known: ReadonlySet<string>): DraftFacts {
+  const title = draft.title.trim()
+  const body = draft.body.trim()
+  return {
+    titleLength: title.length,
+    bodyLength: body.length,
+    knownKind: draftKinds.includes(draft.kind),
+    paths: draft.paths.length,
+    pathsExist: draft.paths.every((path) => paths.has(path)),
+    titleRepeats: known.has(titleKey(title)),
+    blockedWord: blockedWordIn([title, body, ...draft.paths]),
+  }
+}
+
+effect function draftNew(run: Run, read: IssueRead, prior: Prior, wanted: number) {
+  const repository = try repositoryRead(run.owner, run.name, run.nowMillis)
+  const existingTitles = [...read.issues.map((issue) => issue.title), ...repository.closedTitles]
+  const known = new Set([...existingTitles.map(titleKey), ...prior.titleKeys])
+  const answer = try called(run, "draft", draftPrompt(run.target.repository, wanted, repository, existingTitles), draftOutput)
+  if (answer.kind === "stopped") return answer
+  const paths = new Set(repository.paths)
+  let stored = 0
+  for (const draft of answer.verdict.drafts) {
+    if (stored >= wanted) break
+    if (!draftKept(draftFacts(draft, paths, known))) continue
+    const title = draft.title.trim()
+    known.add(titleKey(title))
+    stored += try insertDraft(run, { title, body: draft.body.trim(), kind: draft.kind })
+  }
+  return { kind: "answered", verdict: stored } satisfies Called<number>
+}
+
+function stored(count: number, otherwise: RunOutcome): RunOutcome {
+  return count > 0 ? "RunSuggested" : otherwise
+}
+
+effect function suggestFor(run: Run) {
+  const read = try issueRead(run.owner, run.name, wantedLabel)
+  const pending = try pendingCount(run.target.projectId, run.target.repository)
+  const enough: RunOutcome = "RunEnough"
+  if (read.openWanted + pending >= dueBelow) return enough
+  const room = suggestionRoom(read.openWanted, pending)
+  const prior = try priorOf(run.target)
+  const picked = try pickExisting(run, read, prior, room)
+  if (picked.kind === "stopped") return picked.outcome
+  const wanted = draftsWanted(read.openWanted, pending, picked.verdict)
+  if (wanted === 0) return stored(picked.verdict, "RunNothingFound")
+  const drafted = try draftNew(run, read, prior, wanted)
+  if (drafted.kind === "stopped") return stored(picked.verdict, drafted.outcome)
+  return stored(picked.verdict + drafted.verdict, "RunNothingFound")
+}
+
+function scopeOf(name: string) {
+  return { repositories: [name], permissions: { issues: "read", contents: "read", metadata: "read" } } satisfies Scope
+}
+
+effect function runTarget(target: Target, now: string, nowMillis: number) {
+  const [owner = "", name = ""] = target.repository.split("/")
+  const readFailed: RunOutcome = "RunReadFailed"
+  const app = try GitHubApp
+  const installation = app.installationFor(owner, name) catch () => undefined
+  if (installation === undefined) return readFailed
+  const run: Run = { target, owner, name, installationId: Number(installation), now, nowMillis }
+  provide app.asInstallation(installation, scopeOf(name)) {
+    return suggestFor(run) catch effect (error) => match (error) {
+      when WantedReadFailed: readFailed;
+      default: throw error;
+    }
+  }
+}
+
+export effect function suggestWantedIssues() {
+  const nowMillis = try Clock.currentTimeMillis
+  const now = try isoAt(nowMillis)
+  const found = try wantedTargets()
+  try pruneRuns(found)
+  if (!(try modelMayCall(nowMillis))) return outcomeName("RunSkippedForSpend")
+  if (!runsLeft(try runsToday(now))) return "day-full"
+  const target = dueTarget(found.targets, nowMillis)
+  if (target === undefined || !(try claimRun(target, now))) return "nothing-due"
+  const outcome = try runTarget(target, now, nowMillis)
+  if (runRowWritten(outcome)) try finishRun(target, now, outcomeName(outcome))
+  else try releaseRun(target, now)
+  return outcomeName(outcome)
+}

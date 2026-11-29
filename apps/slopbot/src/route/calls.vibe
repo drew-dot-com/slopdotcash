@@ -21,7 +21,7 @@ module pricing {
 }
 import { estimateOf, priceVersion } from pricing
 
-export type CallKind = "triage" | "confirm"
+export type CallKind = "triage" | "confirm" | "suggestion"
 
 export error Unpriced { priceKey: string }
 

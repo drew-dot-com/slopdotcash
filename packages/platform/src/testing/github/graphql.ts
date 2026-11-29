@@ -413,6 +413,7 @@ const itemFields = {
   updatedAt: scalar<Item>("DateTime", (item) => item.updatedAt),
   closedAt: scalar<Item>("DateTime", (item) => item.closedAt),
   closed: scalar<Item>("Boolean", (item) => item.state === "closed"),
+  locked: scalar<Item>("Boolean", () => false),
   lastEditedAt: scalar<Item>("DateTime", () => null),
   editor: { type: "Actor", resolve: () => null },
   author: { type: "Actor", resolve: (item: Item) => actor(item.author) },

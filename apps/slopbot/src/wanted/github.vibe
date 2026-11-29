@@ -1,0 +1,158 @@
+// spec/slopbot/wantedSuggestions.md, "An existing issue is a candidate only when an outside contributor could take it now"; spec/slopbot/wantedSuggestions.md, "New issues are drafted only when the picks leave the repository short of 3"; spec/slopbot/wantedSuggestions.md, "A draft is kept only with a real file, a new title and no security wording"
+import { isoAt } from "@repo/platform/clock"
+import { GitHub, type GitHubFailure, githubRaw } from "@repo/platform/github"
+import { candidateLimit, docsFileLimit, fileBytesLimit, treePathLimit } from "../../gen/slopbot__wantedSuggestions.effect.vibe"
+
+export error WantedReadFailed { failure: string }
+
+export interface OpenIssue {
+  readonly number: number
+  readonly title: string
+  readonly body: string
+  readonly labels: ReadonlyArray<string>
+  readonly locked: boolean
+  readonly assigned: boolean
+  readonly closingPull: boolean
+  readonly createdAt: string
+  readonly updatedAt: string
+}
+
+export interface IssueRead {
+  readonly openWanted: number
+  readonly issues: ReadonlyArray<OpenIssue>
+}
+
+export interface RepositoryFile {
+  readonly path: string
+  readonly text: string
+}
+
+export interface RepositoryRead {
+  readonly branch: string
+  readonly paths: ReadonlyArray<string>
+  readonly files: ReadonlyArray<RepositoryFile>
+  readonly closedTitles: ReadonlyArray<string>
+}
+
+const issueBodyLength = 1500
+const closedWindowMillis = 365 * 86_400_000
+const answerLimitBytes = 4 * 1024 * 1024
+const textFile = /\.(md|mdx|markdown|rst|txt|adoc)$/iu
+const readmeFile = /^readme(\.[a-z]+)?$/iu
+const contributingFile = /^(\.github\/|docs\/)?contributing(\.[a-z]+)?$/iu
+
+const issueQuery = `query($owner:String!,$name:String!,$label:String!){
+  repository(owner:$owner,name:$name){
+    wanted:issues(states:OPEN,labels:[$label],first:50){
+      nodes{number closedByPullRequestsReferences(first:1,includeClosedPrs:false){totalCount}}
+    }
+    recent:issues(states:OPEN,first:${candidateLimit},orderBy:{field:UPDATED_AT,direction:DESC}){
+      nodes{number title body locked createdAt updatedAt
+        assignees(first:1){totalCount}
+        labels(first:20){nodes{name}}
+        closedByPullRequestsReferences(first:1,includeClosedPrs:false){totalCount}}
+    }
+  }
+}`
+
+schema Count { totalCount: number }
+schema LabelName { name: string }
+schema Labels { nodes: ReadonlyArray<LabelName> }
+schema WantedNode { number: number; closedByPullRequestsReferences?: Count | null }
+schema RecentNode {
+  number: number
+  title: string
+  body?: string | null
+  locked: boolean
+  createdAt: string
+  updatedAt: string
+  assignees: Count
+  labels: Labels
+  closedByPullRequestsReferences?: Count | null
+}
+schema WantedConnection { nodes: ReadonlyArray<WantedNode> }
+schema RecentConnection { nodes: ReadonlyArray<RecentNode> }
+schema IssueRepository { wanted: WantedConnection; recent: RecentConnection }
+schema IssueData { repository: IssueRepository | null }
+
+schema RepositoryInfo { default_branch: string }
+schema TreeEntry { path: string; type: string; size?: number }
+schema Tree { tree: ReadonlyArray<TreeEntry>; truncated: boolean }
+schema SearchedIssue { title: string }
+schema Searched { items: ReadonlyArray<SearchedIssue> }
+
+function failureOf(error: GitHubFailure) {
+  switch (error._tag) {
+    case "NotFound": return "github-404"
+    case "GitHubMalformed": return "github-malformed"
+    case "GitHubUnavailable": return error.status === undefined ? "read-failed" : `github-${error.status}`
+    case "GitHubRefused": return `github-${error.status}`
+    case "RateLimited": return `github-${error.status}`
+  }
+}
+
+effect function read<A>(program: A!GitHubFailure!GitHub) {
+  return program catch effect (error) => {
+    throw new WantedReadFailed({ failure: failureOf(error) })
+  }
+}
+
+function closing(count: typeof Count.Type | null | undefined) {
+  return (count?.totalCount ?? 0) > 0
+}
+
+export effect function issueRead(owner: string, name: string, label: string) {
+  const github = try GitHub
+  const data = try read(github.graphql(issueQuery, { owner, name, label }, IssueData, { limitBytes: answerLimitBytes }))
+  if (data.repository === null) throw new WantedReadFailed({ failure: "github-repository-missing" })
+  const openWanted = data.repository.wanted.nodes.filter((node) => !closing(node.closedByPullRequestsReferences)).length
+  const issues = data.repository.recent.nodes.map((node) => ({
+    number: node.number,
+    title: node.title,
+    body: (node.body ?? "").slice(0, issueBodyLength),
+    labels: node.labels.nodes.map((labelled) => labelled.name),
+    locked: node.locked,
+    assigned: node.assignees.totalCount > 0,
+    closingPull: closing(node.closedByPullRequestsReferences),
+    createdAt: node.createdAt,
+    updatedAt: node.updatedAt,
+  }) satisfies OpenIssue)
+  return { openWanted, issues } satisfies IssueRead
+}
+
+function guideFiles(paths: ReadonlyArray<string>) {
+  const readme = paths.find((path) => readmeFile.test(path))
+  const contributing = paths.find((path) => contributingFile.test(path))
+  const docsRoot = paths.some((path) => path.startsWith("docs/")) ? "docs/" : "doc/"
+  const docs = paths.filter((path) => path.startsWith(docsRoot) && textFile.test(path) && path !== contributing).sort().slice(0, docsFileLimit)
+  return [readme, contributing, ...docs].filter((path): path is string => path !== undefined)
+}
+
+effect function fileText(owner: string, name: string, branch: string, entry: typeof TreeEntry.Type) {
+  const github = try GitHub
+  const limit = Math.min((entry.size ?? fileBytesLimit) + 1, 1024 * 1024)
+  const path = `/repos/${owner}/${name}/contents/${entry.path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeURIComponent(branch)}`
+  const bytes = try read(github.bytes(path, limit, { accept: githubRaw }))
+  const text = new TextDecoder("utf-8").decode(bytes.subarray(0, fileBytesLimit))
+  return { path: entry.path, text } satisfies RepositoryFile
+}
+
+export effect function repositoryRead(owner: string, name: string, nowMillis: number) {
+  const github = try GitHub
+  const info = try read(github.json(`/repos/${owner}/${name}`, RepositoryInfo))
+  const branch = info.default_branch
+  const tree = try read(github.json(`/repos/${owner}/${name}/git/trees/${encodeURIComponent(branch)}?recursive=1`, Tree, { limitBytes: answerLimitBytes }))
+  const blobs = tree.tree.filter((entry) => entry.type === "blob").slice(0, treePathLimit)
+  const paths = blobs.map((entry) => entry.path)
+  const wanted = guideFiles(paths)
+  const files: RepositoryFile[] = []
+  for (const path of wanted) {
+    const entry = blobs.find((blob) => blob.path === path)
+    if (entry === undefined || (entry.size ?? 0) > 1024 * 1024) continue
+    files.push(try fileText(owner, name, branch, entry))
+  }
+  const since = (try isoAt(nowMillis - closedWindowMillis)).slice(0, 10)
+  const q = encodeURIComponent(`repo:${owner}/${name} is:issue is:closed closed:>=${since}`)
+  const searched = try read(github.json(`/search/issues?q=${q}&per_page=100`, Searched, { limitBytes: answerLimitBytes }))
+  return { branch, paths, files, closedTitles: searched.items.map((item) => item.title) } satisfies RepositoryRead
+}

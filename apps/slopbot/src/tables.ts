@@ -1,4 +1,4 @@
-// spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"
+// spec/slopbot/submissionFeeGate.md, "One job asks under a lease, and a failed write hands the lease back"; spec/slopbot/reviewCap.md, "A review admits its item before any call, and a full month refuses only a new item"; spec/slopbot/wantedSuggestions.md, "A repository is due while it has fewer than 3 open wanted or pending, at most once every 7 days"
 import { appealWrites } from "./appeals/tables.ts";
 import { budgetWrites } from "./budget/tables.ts";
 import { closeAttemptWrites } from "./closeAttempt/tables.ts";
@@ -17,6 +17,7 @@ import { historyWrites } from "./value/history/tables.ts";
 import { inferenceWrites } from "./value/inference/tables.ts";
 import { requestWrites } from "./value/requests/tables.ts";
 import { workUnitWrites } from "./value/workUnits/tables.ts";
+import { wantedWrites } from "./wanted/tables.ts";
 
 export const writes = [
   ...ingressWrites,
@@ -37,4 +38,5 @@ export const writes = [
   ...reviewCapWrites,
   ...readyWrites,
   ...feeWrites,
+  ...wantedWrites,
 ] as const;

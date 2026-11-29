@@ -1,0 +1,158 @@
+// spec/slopbot/wantedSuggestions.md, "A repository is due while it has fewer than 3 open wanted or pending, at most once every 7 days"; spec/slopbot/wantedSuggestions.md, "At most 20 repositories a UTC day run, oldest due first, one per scheduled tick"; spec/slopbot/wantedSuggestions.md, "Suggestions give way to reviews: no call while spending is refused, and a refused run stores nothing"
+import { isoAt, millisOf } from "@repo/platform/clock"
+import { D1, first, rows, sql } from "@repo/platform/d1"
+import { Registry, RegistryManifests } from "@repo/ports/backend"
+import { budgetExhausted } from "../route/route.vibe"
+import { runRowKept, suggestionsDue } from "../../gen/slopbot__wantedSuggestions.effect.vibe"
+
+export const wantedLabel = "slop-wanted"
+
+export interface Target {
+  readonly projectId: string
+  readonly repository: string
+  readonly repositoryId: string
+  readonly nodeId: string
+  readonly openWanted: number
+  readonly pending: number
+  readonly lastRunAt: string | undefined
+  readonly lastOutcome: string | undefined
+}
+
+export interface Targets {
+  readonly targets: ReadonlyArray<Target>
+  readonly kept: (projectId: string, repository: string) => boolean
+}
+
+export interface SpendGate {
+  readonly blockInForce: boolean
+  readonly refusalInForce: boolean
+}
+
+schema WantedSettings { wantedIssues?: boolean }
+schema WantedManifest { slopbot?: WantedSettings }
+schema RunRow { project_id: string; repository: string; last_run_at: string; outcome: string }
+schema PendingRow { project_id: string; repository: string; pending: number }
+schema StoredWanted { project_id: string; repository: string; wanted_issues: string | null }
+schema StoredIssue { openPullRequests: number }
+schema GateRow { blocked: number; refused: number }
+schema CountRow { n: number }
+
+const refusalWindowMillis = 86_400_000
+const StoredIssues = Schema.Array(StoredIssue)
+
+function keyOf(projectId: string, repository: string) {
+  return `${projectId}\n${repository.toLowerCase()}`
+}
+
+effect function labelOn(manifest: string) {
+  const parsed: unknown = Effect.try(() => JSON.parse(manifest) as unknown) catch () => undefined
+  const decoded = Schema.decodeUnknownEffect(WantedManifest)(parsed) catch () => undefined
+  return decoded?.slopbot?.wantedIssues === true
+}
+
+effect function openWantedStored() {
+  const found = try rows(StoredWanted, sql`SELECT project_id, repository, wanted_issues FROM repository_merge_activity WHERE wanted_label = ${wantedLabel}`)
+  const counts = new Map<string, number>()
+  for (const row of found) {
+    const parsed: unknown = Effect.try(() => JSON.parse(row.wanted_issues ?? "[]") as unknown) catch () => []
+    const issues = Schema.decodeUnknownEffect(StoredIssues)(parsed) catch () => []
+    counts.set(keyOf(row.project_id, row.repository), issues.filter((issue) => issue.openPullRequests === 0).length)
+  }
+  return counts
+}
+
+export effect function pendingCount(projectId: string, repository: string) {
+  const found = try first(CountRow, sql`SELECT COUNT(*) AS n FROM wanted_suggestions WHERE project_id = ${projectId} AND repository = ${repository} AND state = 'pending'`)
+  return found?.n ?? 0
+}
+
+export effect function wantedTargets() {
+  const registry = try Registry
+  const projects = try registry.active()
+  const manifests = try (try RegistryManifests).current()
+  const labelled = new Set<string>()
+  for (const manifest of manifests) if (manifest.active && try labelOn(manifest.manifest)) labelled.add(manifest.projectId)
+  const stored = try openWantedStored()
+  const pending = new Map((try rows(PendingRow, sql`SELECT project_id, repository, COUNT(*) AS pending FROM wanted_suggestions WHERE state = 'pending' GROUP BY project_id, repository`)).map((row) => [keyOf(row.project_id, row.repository), row.pending] as const))
+  const runs = new Map((try runRows()).map((row) => [keyOf(row.project_id, row.repository), row] as const))
+  const active = new Set<string>()
+  const listed = new Set<string>()
+  const targets: Target[] = []
+  for (const project of projects) {
+    if (project.rowStatus !== "Active" || project.manifestStatus !== "Active" || project.listingTier === "Retired") continue
+    active.add(project.projectId)
+    for (const repository of project.repositories) listed.add(keyOf(project.projectId, repository.fullName))
+    if (!labelled.has(project.projectId)) continue
+    for (const repository of project.repositories) {
+      const key = keyOf(project.projectId, repository.fullName)
+      const run = runs.get(key)
+      targets.push({
+        projectId: project.projectId,
+        repository: repository.fullName,
+        repositoryId: repository.id,
+        nodeId: repository.nodeId,
+        openWanted: stored.get(key) ?? 0,
+        pending: pending.get(key) ?? 0,
+        lastRunAt: run?.last_run_at,
+        lastOutcome: run?.outcome,
+      })
+    }
+  }
+  const kept = (projectId: string, repository: string) => runRowKept(active.has(projectId), labelled.has(projectId), listed.has(keyOf(projectId, repository)))
+  return { targets, kept } satisfies Targets
+}
+
+effect function runRows() {
+  return try rows(RunRow, sql`SELECT project_id, repository, last_run_at, outcome FROM wanted_suggestion_runs`)
+}
+
+export effect function pruneRuns(found: Targets) {
+  for (const row of try runRows()) {
+    if (found.kept(row.project_id, row.repository)) continue
+    try (try D1).run(sql`DELETE FROM wanted_suggestion_runs WHERE project_id = ${row.project_id} AND repository = ${row.repository}`)
+  }
+}
+
+function seconds(millis: number) {
+  return Math.floor(millis / 1000)
+}
+
+export function dueTarget(targets: ReadonlyArray<Target>, nowMillis: number) {
+  const due = targets.filter((target) => suggestionsDue(target.openWanted, target.pending, target.lastRunAt !== undefined, target.lastRunAt === undefined ? 0 : seconds(millisOf(target.lastRunAt)), seconds(nowMillis)))
+  const age = (target: Target) => target.lastRunAt === undefined ? Number.NEGATIVE_INFINITY : millisOf(target.lastRunAt)
+  return [...due].sort((a, b) => age(a) - age(b))[0]
+}
+
+export effect function runsToday(now: string) {
+  const found = try first(CountRow, sql`SELECT COUNT(*) AS n FROM wanted_suggestion_runs WHERE substr(last_run_at, 1, 10) = ${now.slice(0, 10)}`)
+  return found?.n ?? 0
+}
+
+export effect function spendGate(nowMillis: number) {
+  const now = try isoAt(nowMillis)
+  const since = try isoAt(nowMillis - refusalWindowMillis)
+  const found = try first(GateRow, sql`SELECT
+      EXISTS (SELECT 1 FROM slopbot_budget_blocks b WHERE b.retry_at > ${now}
+        AND NOT EXISTS (SELECT 1 FROM slopbot_budget_dispatches d WHERE d.block_id = b.id)) AS blocked,
+      coalesce((SELECT failure IS ${budgetExhausted} AND created_at >= ${since} FROM slopbot_costs WHERE provider = 'surplus' ORDER BY id DESC LIMIT 1), 0) AS refused`)
+  return { blockInForce: found?.blocked === 1, refusalInForce: found?.refused === 1 } satisfies SpendGate
+}
+
+export effect function claimRun(target: Target, now: string) {
+  const changed = try (try D1).run(sql`INSERT INTO wanted_suggestion_runs (project_id, repository, last_run_at, outcome)
+    VALUES (${target.projectId}, ${target.repository}, ${now}, 'running')
+    ON CONFLICT (project_id, repository) DO UPDATE SET last_run_at = excluded.last_run_at, outcome = 'running'
+    WHERE wanted_suggestion_runs.last_run_at IS ${target.lastRunAt ?? null}`)
+  return changed === 1
+}
+
+export effect function finishRun(target: Target, now: string, outcome: string) {
+  try (try D1).run(sql`UPDATE wanted_suggestion_runs SET outcome = ${outcome}
+    WHERE project_id = ${target.projectId} AND repository = ${target.repository} AND last_run_at = ${now}`)
+}
+
+export effect function releaseRun(target: Target, now: string) {
+  const owned = sql`project_id = ${target.projectId} AND repository = ${target.repository} AND last_run_at = ${now}`
+  if (target.lastRunAt === undefined) try (try D1).run(sql`DELETE FROM wanted_suggestion_runs WHERE ${owned}`)
+  else try (try D1).run(sql`UPDATE wanted_suggestion_runs SET last_run_at = ${target.lastRunAt}, outcome = ${target.lastOutcome ?? 'skipped'} WHERE ${owned}`)
+}

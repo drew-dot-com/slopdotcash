@@ -1,4 +1,4 @@
-// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"
+// spec/slopbot/webhookDelivery.md, "Current registration determines valuation and queue scope"; spec/slopbot/historicalImport.md, "The import needs an administrator, a deployed producer and registered accepted work before the API start"; spec/slopbot/submissionFeeGate.md, "Due checks are claimed before they are sent, 20 every five minutes"; spec/slopbot/readyLabel.md, "A due row is claimed before its check is sent, every 10 minutes while pending for 14 days a head and every hour while ready"; spec/slopbot/jobQueue.md, "A failed or contended handler retries with a bounded delay"; spec/slopbot/closureActivation.md, "Only a reviewed production release switches closure on, with a qualified category, and any later release may switch it off"; spec/slopbot/wantedSuggestions.md, "At most 20 repositories a UTC day run, oldest due first, one per scheduled tick"
 import type { Fetcher, Queue } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { outbound } from "@repo/platform/http"
@@ -42,6 +42,7 @@ import { retention } from "../value/retained/repair.vibe"
 import { acceptanceWith } from "../value/workUnits/acceptance.vibe"
 import { mergeVerifierVia } from "../value/workUnits/merge.vibe"
 import type { MergeVerifierBinding } from "../value/workUnits/verifierBinding.ts"
+import { suggestWantedIssues } from "../wanted/run.vibe"
 import { type AppVars, appServices } from "./base.vibe"
 import { JobSettings, dispatchJob } from "./jobs.vibe"
 
@@ -83,6 +84,7 @@ const scheduled = byCron<Layer.Success<ReturnType<typeof services>>>({
     { name: "slopbot standing deposits", run: () => Effect.asVoid(checkStandingDeposits()) },
     { name: "slopbot points disputes", run: () => Effect.asVoid(processPendingPointsDisputes()) },
     { name: "slopbot value requests", run: () => Effect.asVoid(consumePendingValueRequests()) },
+    { name: "slopbot wanted suggestions", run: () => Effect.asVoid(suggestWantedIssues()) },
     ...spendJobs,
   ],
 })
