@@ -30,6 +30,7 @@ export interface RepositoryFile {
 export interface RepositoryRead {
   readonly branch: string
   readonly paths: ReadonlyArray<string>
+  readonly allPaths: ReadonlySet<string>
   readonly files: ReadonlyArray<RepositoryFile>
   readonly closedTitles: ReadonlyArray<string>
 }
@@ -142,9 +143,9 @@ export effect function repositoryRead(owner: string, name: string, nowMillis: nu
   const info = try read(github.json(`/repos/${owner}/${name}`, RepositoryInfo))
   const branch = info.default_branch
   const tree = try read(github.json(`/repos/${owner}/${name}/git/trees/${encodeURIComponent(branch)}?recursive=1`, Tree, { limitBytes: answerLimitBytes }))
-  const blobs = tree.tree.filter((entry) => entry.type === "blob").slice(0, treePathLimit)
-  const paths = blobs.map((entry) => entry.path)
-  const wanted = guideFiles(paths)
+  const blobs = tree.tree.filter((entry) => entry.type === "blob")
+  const allPaths = blobs.map((entry) => entry.path)
+  const wanted = guideFiles(allPaths)
   const files: RepositoryFile[] = []
   for (const path of wanted) {
     const entry = blobs.find((blob) => blob.path === path)
@@ -154,5 +155,5 @@ export effect function repositoryRead(owner: string, name: string, nowMillis: nu
   const since = (try isoAt(nowMillis - closedWindowMillis)).slice(0, 10)
   const q = encodeURIComponent(`repo:${owner}/${name} is:issue is:closed closed:>=${since}`)
   const searched = try read(github.json(`/search/issues?q=${q}&per_page=100`, Searched, { limitBytes: answerLimitBytes }))
-  return { branch, paths, files, closedTitles: searched.items.map((item) => item.title) } satisfies RepositoryRead
+  return { branch, paths: allPaths.slice(0, treePathLimit), allPaths: new Set(allPaths), files, closedTitles: searched.items.map((item) => item.title) } satisfies RepositoryRead
 }

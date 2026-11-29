@@ -132,11 +132,10 @@ effect function draftNew(run: Run, read: IssueRead, prior: Prior, wanted: number
   const known = new Set([...existingTitles.map(titleKey), ...prior.titleKeys])
   const answer = try called(run, "draft", draftPrompt(run.target.repository, wanted, repository, existingTitles), draftOutput)
   if (answer.kind === "stopped") return answer
-  const paths = new Set(repository.paths)
   let stored = 0
   for (const draft of answer.verdict.drafts) {
     if (stored >= wanted) break
-    if (!draftKept(draftFacts(draft, paths, known))) continue
+    if (!draftKept(draftFacts(draft, repository.allPaths, known))) continue
     const title = draft.title.trim()
     known.add(titleKey(title))
     stored += try insertDraft(run, { title, body: draft.body.trim(), kind: draft.kind })

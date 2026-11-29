@@ -137,9 +137,9 @@ pure val roomValues = Set(0, 1, 2, 5)
 ### New issues are drafted only when the picks leave the repository short of 3
 
 A second model call runs only then, on a bounded read of the default
-branch head: the file tree (paths only, at most 2,000), the README, the
-contributing guide, and at most 10 files of the docs folder, each cut at
-20 KB. It drafts at most the room the picks left, of four kinds only:
+branch head: the file tree (paths only, the first 2,000 shown to the
+model), the README, the contributing guide, and at most 10 files of the
+docs folder chosen from the whole tree, each cut at 20 KB. It drafts at most the room the picks left, of four kinds only:
 docs, translation, tests and small code fixes it can point at.
 
 ```quint
@@ -160,7 +160,8 @@ pure val pickedValues = Set(0, 1, 2, 3)
 
 A kept draft has a title of 8 to 100 characters, a body of 1 to 1,500
 characters saying what is wrong, where and what done looks like, a known
-kind, and at least one file path, every one of which is in the tree. Its
+kind, and at least one file path, every one of which is in the whole tree
+read at the default branch head. Its
 title, compared lower-cased with spaces collapsed, matches no open issue
 read, no issue closed in the last 365 days, and no suggestion of this
 project in any state. No word of its title, body or paths is "security",
