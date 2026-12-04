@@ -270,6 +270,20 @@ jobs:
         env:
           VITEST_MAX_WORKERS: "3"
         run: pnpm all check --only --concurrency=1 --continue --summarize --log-order=stream
+      - name: Keep the sign-off file
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/signoff"
+          git status --porcelain > "$RUNNER_TEMP/signoff/status.txt"
+          git diff --stat > "$RUNNER_TEMP/signoff/diffstat.txt"
+          cp spec/lock.json "$RUNNER_TEMP/signoff/" || true
+          cp formal/spec-catalog.json "$RUNNER_TEMP/signoff/" || true
+      - uses: actions/upload-artifact@v7
+        if: ${{ always() }}
+        with:
+          name: signoff
+          path: ${{ runner.temp }}/signoff
       - name: Report Turbo task timings
         if: ${{ !cancelled() }}
         run: |
