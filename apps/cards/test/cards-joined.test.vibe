@@ -59,6 +59,21 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     }
   })
 
+  it.effect("a payment Stripe shows only days later is still the only one, whenever the rejection is confirmed again", () => effect {
+    for (const seenAfter of [25 * hour, 3 * day]) {
+      const world = cardWorld()
+      try rejected(world, 1, 11)
+      world.stripe.fates.push("late")
+      try runs(world, [0, 20 * minute])
+      world.clock.advance(seenAfter)
+      try confirmAgain(world)
+      try runs(world, [0, 5 * minute, 16 * minute])
+      try world.notice("payment_intent.succeeded", try reveal(world))
+      try world.run(compareRun)
+      assert.deepStrictEqual([paid(world), try states(world)], [1, ["paid"]], String(seenAfter))
+    }
+  })
+
   it.effect("a rejection whose first send never had a clear answer is not sent again after 23 hours, and a definite no takes the time back", () => effect {
     for (const { fate, charged } of [{ fate: "unavailable", charged: 0 }, { fate: "loseRequest", charged: 0 }, { fate: "limited", charged: 1 }] as const) {
       const world = cardWorld()

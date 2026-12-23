@@ -1,6 +1,6 @@
 // spec/slopbot/cardGate.md, "Story: Ask a new contributor to save a card, and record what a maintainer decided"
 import { layer } from "@effect/vitest"
-import { CardWorld, ask, cardWorld, carded, charge, check, command, day, hour, inWorld, maintainerId, minute, needed, newPull, newRepo, newUser, onGithub, outcome, read, rejected, same, saved, setState, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, ask, cardWorld, carded, charge, check, command, day, explained, hour, inWorld, maintainerId, minute, needed, newPull, newRepo, newUser, onGithub, outcome, read, rejected, same, saved, setState, ticks, wait, write } from "./support/cards.vibe"
 
 const mona = { id: maintainerId, login: "mona" }
 
@@ -112,5 +112,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const moved = { ...repo, name: "secret-plan", path: "ada/secret-plan" }
     try check(moved, number)
     try same(try read(`SELECT repo FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), [{ repo: "oldname" }])
+  }))
+
+  it.effect(`A repository is found by name through an index (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now")`, () => inWorld(effect {
+    const plan = try explained("SELECT repository_id FROM card_repositories WHERE lower(owner) = 'ada' AND lower(repo) = 'widgets' ORDER BY updated_at DESC LIMIT 1")
+    try same([plan.some((step) => step.includes("card_repositories_name")), plan.some((step) => step.startsWith("SCAN"))], [true, false])
   }))
 })
