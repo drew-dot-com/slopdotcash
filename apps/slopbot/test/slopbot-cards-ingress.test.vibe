@@ -10,11 +10,11 @@ const appUserId = "424242"
 const repositoryId = 8101
 const elsewhereId = 8102
 
-function ingress(mode: string | undefined) {
+function ingress(mode: string | undefined, name = mode ?? "unset") {
   return areaLayer({
     ...journeyBuild,
     entry: "ingress",
-    d1: { SLOPBOT_DB: `slop-cards-ingress-${mode ?? "unset"}` },
+    d1: { SLOPBOT_DB: `slop-cards-ingress-${name}` },
     vars: {
       SLOPBOT_WEBHOOK_SECRET: secret,
       SLOPBOT_APP_USER_ID: appUserId,
@@ -101,6 +101,23 @@ layer(ingress("live"), { excludeTestServices: true, timeout: "180 seconds" })((i
       { delivery: "waive:card", number: 6 },
       { delivery: "trust:card", number: 9 },
     ])
+  })
+})
+
+layer(ingress("live", "waive"), { excludeTestServices: true, timeout: "180 seconds" })((it) => {
+  it.effect(`A waive is queued after the gate is off or the repository went private, and nothing else is (spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access")`, () => effect {
+    const area = try Area
+    try deliveries(area)
+    try same((try queued(area, 4)).length, 4)
+    const hidden = (payload: ReturnType<typeof common>) => ({ ...payload, repository: { ...payload.repository, private: true } })
+    try delivered(area, "issue_comment", hidden(comment("/slopbot waive", 20)), "private-waive")
+    try delivered(area, "issue_comment", hidden(comment("/slopbot trust @nina", 21)), "private-trust")
+    try delivered(area, "pull_request", hidden(pull("opened", 22)), "private-opened")
+    try area.sql(`UPDATE card_repositories SET enabled = 0 WHERE repository_id = ${repositoryId}`)
+    try delivered(area, "issue_comment", comment("/slopbot trust @nina", 23), "off-trust")
+    try delivered(area, "pull_request", pull("opened", 24), "off-opened")
+    try delivered(area, "issue_comment", comment("/slopbot waive", 25), "off-waive")
+    try same((try queued(area, 6)).slice(4), [{ delivery: "private-waive:card", number: 20 }, { delivery: "off-waive:card", number: 25 }])
   })
 })
 

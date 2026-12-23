@@ -32,6 +32,7 @@ CREATE TABLE card_asks (
 ) STRICT;
 
 CREATE INDEX card_asks_author ON card_asks (author_id, state, asked_at);
+CREATE INDEX card_asks_unwritten ON card_asks (asked_at) WHERE comment_id IS NULL AND close_at IS NOT NULL AND state <> 'settled';
 CREATE INDEX card_asks_open ON card_asks (state, close_at) WHERE state <> 'settled';
 
 CREATE TABLE card_holders (

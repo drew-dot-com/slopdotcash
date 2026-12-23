@@ -1,6 +1,7 @@
 // spec/slopbot/cardGate.md, "Only a new contributor's new pull request is asked, and at most five undecided ones a person"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"
 import { cardCloseSeconds, rejectionCents, undecidedLimit } from "../../gen/slopbot__cardGate.effect.vibe"
 
+export const waiveCommand = /(?:^|\r?\n)\s*\/slopbot\s+waive(?=\s|$)/u
 export const cardMarker = "<!-- slopbot:card -->"
 export const cardNeededLabel = "slopbot:card-needed"
 export const cardSavedLabel = "slopbot:card-saved"
@@ -60,6 +61,20 @@ export function noticeMarker(closedAt: string) {
 
 export function noticeText(closedAt: string, chargedOn: string) {
   return marked(noticeMarker(closedAt), `This pull request was closed without being merged. The ${amount} charge will be made on ${dayOf(chargedOn)}. A maintainer can waive it by commenting \`/slopbot waive\`, and should if this work landed another way.`)
+}
+
+export type NoticeEnd = "waived" | "reopened" | "landed" | "unclear" | "expired"
+
+const noticeEnds: Readonly<Record<NoticeEnd, string>> = {
+  waived: `A maintainer waived the ${amount} for this pull request. Nothing is charged for it, and a charge already made is refunded.`,
+  reopened: "This pull request was reopened, so that close is not charged.",
+  landed: "This work landed, so nothing is charged for it, and a charge already made is refunded.",
+  unclear: "Nothing is charged for this pull request.",
+  expired: "Nothing is charged for this pull request.",
+}
+
+export function endedNoticeText(closedAt: string, end: NoticeEnd) {
+  return marked(noticeMarker(closedAt), noticeEnds[end])
 }
 
 export function trustMarker(commentId: number) {

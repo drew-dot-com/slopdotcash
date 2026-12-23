@@ -40920,7 +40920,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "656f212ea2da4116482b7d1ab1ecaa4d12b2fc785a9c755d35cbebcb0d3c1c20",
+      "sha256": "7e3d4aa30328eb5787fa2b5f4e901b8919e64329dce3c9964da4b4312f2194b5",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -40948,7 +40948,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 67,
+          "line": 70,
           "definitions": [
             "Standing",
             "AuthorFacts",
@@ -40974,8 +40974,9 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 123,
+          "line": 128,
           "definitions": [
+            "olderThanGate",
             "openStep",
             "lawOnlyANewcomerIsAsked",
             "lawOffChangesNothing",
@@ -40988,7 +40989,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 163,
+          "line": 172,
           "definitions": [
             "Closer",
             "CloserFacts",
@@ -40996,16 +40997,18 @@
             "ClosedStep",
             "closerOf",
             "rejects",
+            "closedForCard",
             "closedStep",
             "lawOnlyAMaintainersCloseGivesNotice",
             "lawNoCardOwesNothing",
             "lawAMaintainersCloseIsNotReopened",
-            "lawMissingAccessIsNotAMaintainer"
+            "lawMissingAccessIsNotAMaintainer",
+            "lawAnAppNeverRejects"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 226,
+          "line": 249,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -41019,7 +41022,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 270,
+          "line": 305,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -41027,12 +41030,13 @@
             "mayNotice",
             "mayConfirm",
             "lawOnlyAMaintainerCommands",
+            "lawAMaintainerCanAlwaysWaive",
             "lawAWaivedRejectionStays"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 295,
+          "line": 333,
           "definitions": [
             "repoBase",
             "repoValues",

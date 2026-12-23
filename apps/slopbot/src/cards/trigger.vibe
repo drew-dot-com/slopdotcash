@@ -2,6 +2,7 @@
 import { type CardJob, cardJob, send } from "../jobs/job.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { cardRepository } from "./store.vibe"
+import { waiveCommand } from "./text.vibe"
 
 schema Account { readonly id: number; readonly login: string }
 schema Common {
@@ -17,7 +18,6 @@ schema CommentPart {
 }
 
 const pullActions: ReadonlySet<string> = new Set(["opened", "reopened", "ready_for_review", "synchronize", "closed"])
-const waiveCommand = /(?:^|\r?\n)\s*\/slopbot\s+waive(?=\s|$)/u
 const trustCommand = /(?:^|\r?\n)\s*\/slopbot\s+trust\s+@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?=\s|$)/u
 
 function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
@@ -27,7 +27,7 @@ function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
 export function cardJobOf(event: string, deliveryId: string, payload: unknown, appUserId: string): CardJob | undefined {
   if (event !== "pull_request" && event !== "issue_comment") return undefined
   const common = part(Common, payload)
-  if (common === undefined || common.repository.private || String(common.sender.id) === appUserId) return undefined
+  if (common === undefined || String(common.sender.id) === appUserId) return undefined
   const base = {
     deliveryId: `${deliveryId}:card`,
     installationId: common.installation.id,
@@ -38,6 +38,7 @@ export function cardJobOf(event: string, deliveryId: string, payload: unknown, a
     senderLogin: common.sender.login,
   }
   if (event === "pull_request") {
+    if (common.repository.private) return undefined
     const found = part(PullPart, payload)
     if (found === undefined || !pullActions.has(common.action)) return undefined
     return cardJob({ ...base, task: "check", number: found.pull_request.number, reopened: common.action === "reopened" })
@@ -46,6 +47,7 @@ export function cardJobOf(event: string, deliveryId: string, payload: unknown, a
   if (found === undefined || common.action !== "created" || !found.issue.pull_request) return undefined
   const target = { ...base, number: found.issue.number, commentId: found.comment.id }
   if (waiveCommand.test(found.comment.body)) return cardJob({ ...target, task: "waive" })
+  if (common.repository.private) return undefined
   const login = trustCommand.exec(found.comment.body)?.[1]
   return login === undefined ? undefined : cardJob({ ...target, task: "trust", login })
 }
@@ -53,7 +55,9 @@ export function cardJobOf(event: string, deliveryId: string, payload: unknown, a
 export effect function queueCard(event: string, deliveryId: string, payload: unknown, appUserId: string) {
   if ((try currentCardMode()) === "CardOff") return false
   const job = cardJobOf(event, deliveryId, payload, appUserId)
-  if (job === undefined || (try cardRepository(job.repositoryId))?.enabled !== 1) return false
+  if (job === undefined) return false
+  const repository = try cardRepository(job.repositoryId)
+  if (repository === undefined || (repository.enabled !== 1 && job.task !== "waive")) return false
   try send(job)
   return true
 }

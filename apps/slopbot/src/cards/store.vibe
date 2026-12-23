@@ -39,6 +39,7 @@ export schema RejectionRow {
 
 schema Counted { readonly n: number }
 schema PullNumber { readonly pull_number: number }
+schema NoticeRow { readonly pull_number: number; readonly closed_at: string }
 
 export type PullKey = Pick<PullRef, "repositoryId" | "number">
 
@@ -118,6 +119,8 @@ export effect function trustAccount(repositoryId: number, githubId: number, by: 
   try (try D1).batch([
     sql`INSERT OR IGNORE INTO card_trusted (repository_id, github_id, added_by, added_at) VALUES (${repositoryId}, ${githubId}, ${by}, ${at})`,
     sql`UPDATE card_asks SET state = 'settled' WHERE repository_id = ${repositoryId} AND author_id = ${githubId} AND state = 'carded'`,
+    sql`UPDATE card_rejections SET outcome = 'unclear' WHERE repository_id = ${repositoryId} AND author_id = ${githubId} AND outcome IN ${confirmable}
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number)`,
   ])
 }
 
@@ -137,6 +140,11 @@ export effect function trustedAccounts(repositoryId: number) {
 export effect function standingAsksOf(repositoryId: number, authorId: number) {
   const found = try rows(PullNumber, sql`SELECT pull_number FROM card_asks WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND state IN ('asked', 'closed') ORDER BY pull_number LIMIT 20`)
   return found.map((row) => row.pull_number)
+}
+
+export effect function noticesOf(repositoryId: number, authorId: number) {
+  return try rows(NoticeRow, sql`SELECT pull_number, closed_at FROM card_rejections j WHERE repository_id = ${repositoryId} AND author_id = ${authorId} AND outcome IN ${confirmable}
+    AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = j.repository_id AND c.pull_number = j.pull_number) ORDER BY pull_number LIMIT 20`)
 }
 
 export effect function activeHolder(githubId: number, mode: CardMode) {
