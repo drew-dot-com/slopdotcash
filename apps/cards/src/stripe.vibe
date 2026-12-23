@@ -25,7 +25,7 @@ export const Metadata = Schema.Record(Schema.String, Schema.String)
 
 const Reference = Schema.String.check(Schema.isBetweenLength(1, 255))
 
-export const Charge = Schema.Struct({ id: Reference, refunded: Schema.Boolean })
+export const Charge = Schema.Struct({ id: Reference, refunded: Schema.Boolean, disputed: Schema.Boolean })
 
 export const Payment = Schema.Struct({
   id: Reference,
@@ -150,6 +150,7 @@ export effect function pay(payment: NewPayment) {
     "payment_method_types[0]": "card",
     off_session: "true",
     confirm: "true",
+    description: "Slopbot: pull request rejected by its maintainer",
     "metadata[kind]": chargeKind,
     "metadata[repository]": String(payment.repositoryId),
     "metadata[pull]": String(payment.pullNumber),

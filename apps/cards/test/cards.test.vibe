@@ -450,8 +450,13 @@ describe('spec/cards/charges.md, "A person can remove their card at any time, an
     for (const person of [11, 12, 13, 14, 15]) try rejected(world, person, person)
     try world.run(chargeRun)
     world.clock.advance(2 * hour)
+    const [kept] = world.stripe.payments
+    try world.notice("charge.dispute.created", { payment_intent: (try fromNullishOr(kept)).id })
+    if (kept !== undefined) kept.latest_charge = { ...kept.latest_charge, disputed: true }
     try world.run(compareRun)
     assert.deepStrictEqual(world.alerts, [])
+    if (kept !== undefined) try world.put("UPDATE card_charges SET state = 'paid' WHERE pull_number = 11")
+    try world.ask(repo, 16, 16)
     try world.put("DELETE FROM card_charges WHERE pull_number = 11")
     try world.put("UPDATE card_charges SET state = 'failed' WHERE pull_number = 12")
     try world.put("UPDATE card_charges SET state = 'sending' WHERE pull_number = 13")

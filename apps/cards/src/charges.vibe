@@ -48,7 +48,10 @@ export function paidPull(payment: Payment) {
 
 export function seenOf(payment: Payment): Seen {
   const charge = payment.latest_charge
-  if (payment.status === "succeeded") return typeof charge === "object" && charge !== null && charge.refunded ? "SeenRefunded" : "SeenPaid"
+  if (payment.status === "succeeded") {
+    const known = typeof charge === "object" && charge !== null ? charge : undefined
+    return known?.disputed === true ? "SeenDisputed" : known?.refunded === true ? "SeenRefunded" : "SeenPaid"
+  }
   return payment.status === "processing" || payment.status === "requires_confirmation" || payment.status === "requires_capture" ? "SeenMoving" : "SeenFailed"
 }
 
@@ -156,6 +159,9 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
       return
     case "TakeRefunded":
       try applyNotice(mode, pull, "PaymentRefunded", known?.id ?? null)
+      return
+    case "TakeDisputed":
+      try applyNotice(mode, pull, "PaymentDisputed", known?.id ?? null)
       return
     case "TakeFailed":
       try applyNotice(mode, pull, "PaymentFailed", known?.id ?? null)

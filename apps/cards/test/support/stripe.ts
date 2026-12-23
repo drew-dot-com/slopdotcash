@@ -12,7 +12,7 @@ interface FakePayment {
   readonly customer: string;
   readonly metadata: Record<string, string>;
   readonly created: number;
-  latest_charge: { id: string; refunded: boolean };
+  latest_charge: { id: string; refunded: boolean; disputed: boolean };
 }
 
 interface FakePage {
@@ -75,7 +75,7 @@ export function stripeFake(now: () => number, live: boolean) {
         return field === undefined ? [] : [[field, value]];
       })),
       created: Math.floor(now() / 1000),
-      latest_charge: { id: next("ch"), refunded: false },
+      latest_charge: { id: next("ch"), refunded: false, disputed: false },
     };
     payments.push(payment);
     return fate === "decline" ? { status: 402, body: failure("card_error", "card_declined", { payment_intent: payment }) } : { status: 200, body: payment };

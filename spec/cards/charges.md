@@ -148,14 +148,15 @@ the person has to save a card again. Any other error, and an answer that never
 arrives, leaves the row for the next look, and the pass stops there.
 
 ```quint
-type Seen = SeenNothing | SeenPaid | SeenRefunded | SeenFailed | SeenMoving | Unreadable
-type SendStep = Wait | TakePaid | TakeRefunded | TakeFailed | SendCharge | GiveUp
+type Seen = SeenNothing | SeenPaid | SeenRefunded | SeenDisputed | SeenFailed | SeenMoving | Unreadable
+type SendStep = Wait | TakePaid | TakeRefunded | TakeDisputed | TakeFailed | SendCharge | GiveUp
 pure val claimSeconds = 600
 pure val resendSeconds = 82800
 pure def sendStep(seen: Seen, claimedAt: int, stillDue: bool, now: int): SendStep =
   match seen {
     | SeenPaid => TakePaid
     | SeenRefunded => TakeRefunded
+    | SeenDisputed => TakeDisputed
     | SeenFailed => TakeFailed
     | SeenMoving => Wait
     | Unreadable => Wait
@@ -248,8 +249,9 @@ pure def agrees(held: ChargeState, seen: Seen): bool =
     | Paid => seen == SeenPaid
     | Failed => seen == SeenNothing or seen == SeenFailed
     | Refunded => seen == SeenRefunded
-    | Disputed => seen == SeenPaid or seen == SeenRefunded
+    | Disputed => seen == SeenDisputed
   }
+pure def lawAMissedDisputeDiffers(held: ChargeState): bool = held != Disputed implies not(agrees(held, SeenDisputed))
 pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Failed implies not(agrees(held, SeenPaid))
 ```
 
