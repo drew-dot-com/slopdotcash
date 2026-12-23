@@ -1,11 +1,13 @@
 // spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"; spec/slopbot/cardGate.md, "Waive and trust work only for someone with write access"
 import { isoAt } from "@repo/platform/clock"
+import { GitHubApp } from "@repo/platform/github/app"
 import { Registry, Restrictions } from "@repo/ports/backend"
 import {
   type AskFacts,
   type AskView,
   type CardMode,
   type CloseFacts,
+  type RecheckFacts,
   type RecheckStep,
   type Standing,
   belongsTo,
@@ -24,7 +26,7 @@ import {
 } from "../../gen/slopbot__cardGate.effect.vibe"
 import { slopbotScope } from "../../gen/slopbot__repositoryScope.effect.vibe"
 import { reopenItem, requestClose } from "../closeAttempt/github.vibe"
-import { postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
+import { findMarkedComment, postLabels, removeGateOnlyLabel, writeMarkedComment } from "../fee/gate.vibe"
 import { type PullRef, secondsOf } from "../fee/store.vibe"
 import { WebhookSettings } from "../ingress/webhook.vibe"
 import { activeInstallation } from "../installation/store.vibe"
@@ -33,7 +35,7 @@ import { ReviewBusy } from "../jobs/retry.vibe"
 import { gateOnlyRepository } from "../marketplace/store.vibe"
 import { maintainerPermissionOf } from "../routing/facts.vibe"
 import { observe } from "../scope/facts.vibe"
-import { CardPullRead, type CloseRead, accountByLogin, authorFacts, factOf, landedElsewhere, readCardPull, readClose } from "./github.vibe"
+import { CardPullRead, type CloseRead, accountByLogin, authorFacts, factOf, landedElsewhere, readCardPull, readClose, waivedByComment } from "./github.vibe"
 import { currentCardMode } from "./mode.vibe"
 import {
   AskRow,
@@ -57,6 +59,7 @@ import {
   marks,
   moveAsk,
   noticeGiven,
+  noticesOf,
   recordClose,
   rejectionRow,
   standingAsksOf,
@@ -64,7 +67,7 @@ import {
   undecidedElsewhere,
   waiveRejection,
 } from "./store.vibe"
-import { askText, cardMarker, cardNeededLabel, cardSavedLabel, closedText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
+import { askText, cardMarker, cardNeededLabel, cardSavedLabel, type NoticeEnd, closedText, endedNoticeText, noticeMarker, noticeText, refusedText, savedText, takenBackText, trustMarker, trustText, waivedText } from "./text.vibe"
 
 const busySeconds = 60
 
@@ -102,6 +105,14 @@ export effect function cardRepositoryFacts(pull: PullRef, ownerId: number, priva
   return { registered, depositGate: deposit?.enabled === 1, installed, publicRepo: !privateRepo, ownerRestricted: standing.banned }
 }
 
+effect function coversRepository(pull: PullRef) {
+  const found = (try GitHubApp).installationFor(pull.owner, pull.repo, { followRenamed: false }) catch effect (error) => {
+    if (error._tag === "NotFound") return undefined
+    throw error
+  }
+  return found === String(pull.installationId)
+}
+
 effect function sessionOf(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
   const { appUserId } = try WebhookSettings
   const read = try readCardPull(job)
@@ -111,7 +122,8 @@ effect function sessionOf(job: CardJob, mode: CardMode, repository: typeof CardR
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   try keepCurrentName(pull, at)
-  const authorized = cardAuthorized(mode, repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private))
+  const eligible = cardAuthorized(mode, repository.enabled === 1, try cardRepositoryFacts(pull, base.owner.id, base.private))
+  const authorized = eligible && try coversRepository(pull)
   return { job, mode, made: mode !== "CardRecord", appUser: Number(appUserId), pull, read, author: read.user, repository, authorized, now: Math.floor(millis / 1000), at } satisfies Session
 }
 
@@ -127,16 +139,37 @@ effect function undecidedSince(session: Session) {
   return try laterThan(session.now, -undecidedSeconds)
 }
 
+effect function rewriteNotice(session: Session, number: number, closedAt: string, end: NoticeEnd) {
+  const target = { pull: { ...session.pull, number }, appUser: session.appUser }
+  const marker = noticeMarker(closedAt)
+  effect {
+    const found = try findMarkedComment(target, marker)
+    if (found !== undefined) try writeMarkedComment(target, marker, found, endedNoticeText(closedAt, end))
+  } catch effect (error) => {
+    if (error._tag !== "GitHubRefused") throw error
+    try Effect.logWarning("slopbot card notice could not be rewritten", { repository: target.pull.repositoryId, number, status: error.status })
+  }
+}
+
+effect function endNotice(session: Session, rejection: typeof RejectionRow.Type | undefined, end: NoticeEnd) {
+  if (!session.made || rejection === undefined || rejection.closed_at === null) return
+  try rewriteNotice(session, session.pull.number, rejection.closed_at, end)
+}
+
+effect function standingNow(session: Session) {
+  const standing: Standing = session.authorized ? standingOf(try authorFacts(session.read, session.author, session.appUser)) : "StandingUnknown"
+  return standing
+}
+
 effect function askFactsOf(session: Session, rejection: typeof RejectionRow.Type | undefined) {
   const { mode, author, pull, read, now } = session
-  const standing: Standing = session.authorized ? standingOf(try authorFacts(read, author, session.appUser)) : "StandingUnknown"
   return {
     mode,
     authorized: session.authorized,
     enabledSince: secondsOf(session.repository.enabled_since),
     openedAt: secondsOf(read.created_at),
     draft: read.draft === true,
-    standing,
+    standing: try standingNow(session),
     holder: try activeHolder(author.id, mode),
     undecided: try undecidedElsewhere(pull, author.id, mode, try undecidedSince(session)),
     waived: rejection?.outcome === "waived",
@@ -179,7 +212,7 @@ effect function firstAsk(session: Session, state: StoredAsk, facts: AskFacts) {
   }
   if (!session.made) return "card:recorded"
   const commentId = writeAsk(session, state, facts.holder) catch effect (error) => {
-    try dropAskClaim(pull, at)
+    if (state !== "closed") try dropAskClaim(pull, at)
     throw error
   }
   try confirmAsk(pull, at, commentId)
@@ -271,7 +304,7 @@ effect function giveNotice(session: Session, close: CloseRead) {
 effect function closeFactsOf(session: Session, close: CloseRead) {
   const { closer, closedAt } = close
   const asks = closer === "CloserMaintainer"
-  const landed = asks ? try landedElsewhere(session.pull, session.read, session.author, closedAt) : "FactUnknown"
+  const landed = asks ? try landedElsewhere(session.pull, session.read, session.author, close) : "FactUnknown"
   return { merged: false, closer, landed, closedAt: secondsOf(closedAt) } satisfies CloseFacts
 }
 
@@ -302,6 +335,9 @@ effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, 
       return "card:held"
     case "GiveNotice":
       return try giveNotice(session, close)
+    case "KeepClosed":
+      if (try moveAsk(pull, "asked", "closed")) try comment(session, ask.comment_id, closedText(pull))
+      return "card:closed"
     case "LeaveClosed":
       return "card:closed"
   }
@@ -309,45 +345,56 @@ effect function onClosed(session: Session, ask: typeof AskRow.Type | undefined, 
 
 const ended = { EndReopened: "reopened", EndLanded: "landed", EndUnclear: "unclear", EndExpired: "expired" } as const
 
-effect function recheckedStep(session: Session, rejection: typeof RejectionRow.Type, close: CloseRead | undefined) {
+function noticeOf(rejection: typeof RejectionRow.Type, askedAt: number) {
+  return { askedAt, noticed: rejection.closed_by_id !== null, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(rejection.due_at), confirmed: rejection.outcome === "confirmed" }
+}
+
+effect function recheckedStep(session: Session, rejection: typeof RejectionRow.Type, askedAt: number, close: CloseRead | undefined) {
   const { read, author } = session
   const open = read.state === "open"
   const closed = close === undefined ? undefined : try closeFactsOf(session, close)
-  return recheckStep(
-    { noticed: rejection.closed_by_id !== null, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(rejection.due_at), confirmed: rejection.outcome === "confirmed" },
-    {
-      readable: open || read.merged || close !== undefined,
-      authorized: session.authorized,
-      sameAuthor: author.id === rejection.author_id,
-      open,
-      merged: read.merged,
-      closer: closed?.closer ?? "CloserUnknown",
-      landed: closed?.landed ?? "FactUnknown",
-      closedAt: closed?.closedAt ?? 0,
-      now: session.now,
-    },
-  )
+  const notice = noticeOf(rejection, askedAt)
+  const seen: RecheckFacts = {
+    readable: open || read.merged || close !== undefined,
+    authorized: session.authorized,
+    sameAuthor: author.id === rejection.author_id,
+    standing: open ? "StandingUnknown" : try standingNow(session),
+    waived: "FactNo",
+    open,
+    merged: read.merged,
+    closer: closed?.closer ?? "CloserUnknown",
+    landed: closed?.landed ?? "FactUnknown",
+    closedAt: closed?.closedAt ?? 0,
+    now: session.now,
+  }
+  const step = recheckStep(notice, seen)
+  return step === "ConfirmRejection" ? recheckStep(notice, { ...seen, waived: try waivedByComment(session.pull, read, session.appUser) }) : step
 }
 
 effect function waitAnHour(session: Pick<Session, "pull" | "now">, rejection: typeof RejectionRow.Type) {
   if (rejection.due_at !== null && secondsOf(rejection.due_at) <= session.now) try lookAgain(session.pull, rejection.due_at, try laterThan(session.now, recheckSeconds))
 }
 
-effect function recheck(session: Session, rejection: typeof RejectionRow.Type) {
+effect function recheck(session: Session, rejection: typeof RejectionRow.Type, askedAt: number) {
   const { pull, read, author } = session
   const close = read.state === "open" || read.merged ? undefined : try readClose(pull, read, author.id, session.appUser)
-  const step: RecheckStep = try recheckedStep(session, rejection, close)
+  const step: RecheckStep = try recheckedStep(session, rejection, askedAt, close)
   switch (step) {
     case "LookAgain":
       try waitAnHour(session, rejection)
       return "card:waiting"
     case "RestartNotice":
-      return close === undefined ? "card:waiting" : try giveNotice(session, close)
+      if (close === undefined) return "card:waiting"
+      if (close.closedAt !== rejection.closed_at) try endNotice(session, rejection, "reopened")
+      return try giveNotice(session, close)
     case "ConfirmRejection":
       if (rejection.closed_at === null || rejection.due_at === null) return "card:waiting"
       return (try confirmRejection(pull, rejection.closed_at, rejection.due_at, session.at, try laterThan(session.now, recheckSeconds))) ? "card:confirmed" : "card:changed"
+    case "EndWaived":
+      try waivePull(session)
+      return "card:waived"
     default:
-      try endRejection(pull, ended[step])
+      if (try endRejection(pull, ended[step])) try endNotice(session, rejection, ended[step])
       return `card:${ended[step]}`
   }
 }
@@ -356,8 +403,8 @@ effect function unreadable(job: CardJob, ask: AskView, mode: CardMode, rejection
   if (rejection === undefined || rejection.charged === 1 || !mayConfirm(marks[rejection.outcome]) || !belongsTo(mode, ask)) return "card:pull-absent"
   const now = Math.floor((try Clock.currentTimeMillis) / 1000)
   const step = recheckStep(
-    { noticed: rejection.closed_by_id !== null, closedAt: secondsOf(rejection.closed_at), noticeEnds: secondsOf(rejection.due_at), confirmed: rejection.outcome === "confirmed" },
-    { readable: false, authorized: false, sameAuthor: false, open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", closedAt: 0, now },
+    noticeOf(rejection, ask.askedAt),
+    { readable: false, authorized: false, sameAuthor: false, standing: "StandingUnknown", waived: "FactUnknown", open: false, merged: false, closer: "CloserUnknown", landed: "FactUnknown", closedAt: 0, now },
   )
   if (step === "EndUnclear") try endRejection(job, "unclear")
   else try waitAnHour({ pull: { ...job }, now }, rejection)
@@ -366,6 +413,7 @@ effect function unreadable(job: CardJob, ask: AskView, mode: CardMode, rejection
 
 effect function finishRefusal(session: Session, ask: typeof AskRow.Type) {
   const holder = try activeHolder(session.author.id, session.mode)
+  try removeGateOnlyLabel(session.pull, cardSavedLabel)
   try confirmAsk(session.pull, ask.asked_at, try comment(session, null, refusedText(session.pull, holder)))
 }
 
@@ -388,11 +436,12 @@ effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRep
   const ask = try settledClaim(session, stored)
   if (session.read.merged) {
     try landedByMerge(session.pull)
+    if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
     if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
     return "card:merged"
   }
   if (rejection !== undefined && rejection.charged === 0 && mayConfirm(marks[rejection.outcome])) {
-    const outcome = try recheck(session, rejection)
+    const outcome = try recheck(session, rejection, askViewOf(stored).askedAt)
     if (outcome !== "card:reopened") return outcome
   }
   const current = rejection === undefined ? undefined : try rejectionRow(session.pull)
@@ -404,7 +453,9 @@ effect function trusted(session: Session) {
   if (job.login === undefined || job.commentId === undefined) return "card:ignored"
   const account = try accountByLogin(job.login)
   if (account === undefined) return "card:no-such-account"
+  const notices = try noticesOf(pull.repositoryId, account.id)
   try trustAccount(pull.repositoryId, account.id, job.senderId, session.at)
+  if (session.made) for (const notice of notices) try rewriteNotice(session, notice.pull_number, notice.closed_at, "unclear")
   if (session.made) try writeMarkedComment(session, trustMarker(job.commentId), null, trustText(job.commentId, account.login))
   for (const number of try standingAsksOf(pull.repositoryId, account.id)) {
     try send(cardJob({ task: "check", deliveryId: `${job.deliveryId}:${number}`, installationId: pull.installationId, repositoryId: pull.repositoryId, owner: pull.owner, repo: pull.repo, number, senderId: job.senderId, senderLogin: job.senderLogin }))
@@ -412,23 +463,28 @@ effect function trusted(session: Session) {
   return "card:trusted"
 }
 
-effect function waived(session: Session) {
-  const { pull, author, job, mode } = session
-  const ask = try askRow(pull)
+effect function waivePull(session: Session) {
+  const { pull, author } = session
+  const [ask, rejection] = try.all [askRow(pull), rejectionRow(pull)]
   try waiveRejection(pull, author.id)
+  try endNotice(session, rejection, "waived")
   if (session.made && ask !== undefined && ask.comment_id !== null && (ask.state === "settled" || ask.state === "carded")) {
     try removeGateOnlyLabel(pull, cardSavedLabel)
     try comment(session, ask.comment_id, waivedText())
   }
-  if (ask === undefined || (ask.state !== "asked" && ask.state !== "closed")) return "card:waived"
-  return try checked(job, mode, session.repository)
+  return ask?.state
+}
+
+effect function waived(session: Session) {
+  const state = try waivePull(session)
+  return state === "asked" || state === "closed" ? try checked(session.job, session.mode, session.repository) : "card:waived"
 }
 
 effect function commanded(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
   const session = try sessionOf(job, mode, repository)
   if (session === undefined) return "card:pull-absent"
   const access = factOf(try maintainerPermissionOf(job.repositoryId, session.read.base.repo.owner, { id: job.senderId, login: job.senderLogin }))
-  switch (commandStep(session.authorized, access)) {
+  switch (commandStep(job.task === "waive", session.authorized, access)) {
     case "IgnoreCommand":
       return "card:ignored"
     case "RetryCommand":

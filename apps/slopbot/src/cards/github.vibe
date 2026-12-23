@@ -5,9 +5,10 @@ import type { Exemption } from "../../gen/slopbot__routing.effect.vibe"
 import { type Account, absentOn404 } from "../context/load.vibe"
 import { type Author, exemptionOf, maintainerPermissionOf, mergeHistory } from "../routing/facts.vibe"
 import { type CardAuthor, trustedAccount } from "./store.vibe"
+import { waiveCommand } from "./text.vibe"
 
 schema Person { readonly id: number; readonly login: string; readonly type: string }
-schema BaseRepository { readonly id: number; readonly name: string; readonly full_name: string; readonly private: boolean; readonly owner: Person }
+schema BaseRepository { readonly id: number; readonly name: string; readonly full_name: string; readonly default_branch?: string; readonly private: boolean; readonly owner: Person }
 export schema CardPullRead {
   readonly state: string
   readonly draft?: boolean
@@ -20,11 +21,23 @@ export schema CardPullRead {
 }
 schema ClosedRead { readonly state: string; readonly closed_at: string | null; readonly closed_by?: Person | null }
 schema Compared { readonly status: string }
-schema TimelineEntry { readonly event?: string; readonly created_at?: string; readonly commit_id?: string | null }
-schema CommitRead { readonly commit: { readonly message: string } }
+export schema TimelineEntry {
+  readonly event?: string
+  readonly created_at?: string
+  readonly commit_id?: string | null
+  readonly commit_url?: string | null
+  readonly performed_via_github_app?: { readonly id: number } | null
+}
+schema CommitRead {
+  readonly commit: { readonly message: string; readonly author?: { readonly name?: string; readonly email?: string } | null }
+  readonly author?: { readonly id?: number } | null
+}
+schema CommentRead { readonly body?: string | null; readonly user?: Person | null }
 
 const facts: Readonly<Record<Exemption, Fact>> = { Exempt: "FactYes", NotExempt: "FactNo", ExemptionUnknown: "FactUnknown" }
 const historyPages = 5
+const branchPages = 10
+const closeToleranceMillis = 60_000
 
 export interface PullTarget {
   readonly repositoryId: number
@@ -35,6 +48,8 @@ export interface CloseRead {
   readonly closedAt: string
   readonly closerId: number
   readonly closer: Closer
+  readonly byCommit: boolean
+  readonly timeline: ReadonlyArray<typeof TimelineEntry.Type>
 }
 
 export function factOf(exemption: Exemption) {
@@ -66,35 +81,85 @@ export effect function authorFacts(pull: typeof CardPullRead.Type, author: typeo
   return { ...known, mergedBefore: try mergedHere(repository, author) } satisfies AuthorFacts
 }
 
+effect function timelineOf(target: PullTarget) {
+  const entries = (try GitHub).pages(`/repositories/${target.repositoryId}/issues/${target.number}/timeline?per_page=100`, TimelineEntry, { maxPages: historyPages }) catch () => undefined
+  return entries
+}
+
+function closeEventOf(timeline: ReadonlyArray<typeof TimelineEntry.Type> | undefined, closedAt: string) {
+  const latest = timeline?.findLast((entry) => entry.event === "closed")
+  return latest !== undefined && Math.abs(Date.parse(latest.created_at ?? "") - Date.parse(closedAt)) <= closeToleranceMillis ? latest : undefined
+}
+
 export effect function readClose(target: PullTarget, pull: typeof CardPullRead.Type, authorId: number, appUser: number) {
   const issue = try absentOn404((try GitHub).json(`/repositories/${target.repositoryId}/issues/${target.number}`, ClosedRead))
   if (issue === undefined || issue.state !== "closed" || issue.closed_at === null) return undefined
   const by = issue.closed_by ?? undefined
   const unread = by === undefined || by.id === appUser || by.id === authorId || by.type !== "User"
-  const access: Fact = unread ? "FactUnknown" : factOf(try maintainerPermissionOf(target.repositoryId, pull.base.repo.owner, by))
-  const closer = closerOf({ id: by?.id ?? 0, appId: appUser, authorId, bot: by !== undefined && by.type !== "User", access })
-  return { closedAt: issue.closed_at, closerId: by?.id ?? 0, closer } satisfies CloseRead
+  const timeline = unread ? undefined : try timelineOf(target)
+  const event = closeEventOf(timeline, issue.closed_at)
+  const access: Fact = event === undefined ? "FactUnknown" : factOf(try maintainerPermissionOf(target.repositoryId, pull.base.repo.owner, by ?? pull.base.repo.owner))
+  const closer = closerOf({ id: by?.id ?? 0, appId: appUser, authorId, bot: by !== undefined && by.type !== "User", viaApp: (event?.performed_via_github_app ?? null) !== null, access })
+  return { closedAt: issue.closed_at, closerId: by?.id ?? 0, closer, byCommit: typeof event?.commit_id === "string", timeline: timeline ?? [] } satisfies CloseRead
 }
 
 function headlineOf(message: string) {
-  return (message.split("\n", 1)[0] ?? "").replace(/\s+\(#\d+\)$/u, "").trim()
+  return (message.split("\n", 1)[0] ?? "").replace(/\s+\(#\d+\)$/u, "").trim().toLowerCase()
 }
 
-effect function landedRead(target: PullTarget, pull: typeof CardPullRead.Type, author: CardAuthor, closedAt: string) {
+function namedHere(entry: typeof TimelineEntry.Type, repository: string) {
+  if (entry.event !== "referenced" || typeof entry.commit_id !== "string") return false
+  const named = /\/repos\/([^/]+\/[^/]+)\/commits\//u.exec(entry.commit_url ?? "")?.[1]
+  return named === undefined || named.toLowerCase() === repository.toLowerCase()
+}
+
+function writtenBy(entry: typeof CommitRead.Type, author: CardAuthor, identities: ReadonlySet<string>) {
+  if (entry.author?.id === author.id) return true
+  const { author: person, message } = entry.commit
+  const others = [...message.matchAll(/^co-authored-by:\s*([^<\n]*?)\s*<([^>\n]*)>/gimu)].flatMap((found) => [found[1], found[2]])
+  return [person?.name, person?.email, ...others].some((value) => value !== undefined && identities.has(value.trim().toLowerCase()))
+}
+
+effect function landedRead(target: PullTarget, pull: typeof CardPullRead.Type, author: CardAuthor, close: CloseRead) {
+  const repository = pull.base.repo
+  if (close.byCommit || close.timeline.some((entry) => namedHere(entry, repository.full_name))) return "FactYes" satisfies Fact
   const github = try GitHub
   const base = `/repositories/${target.repositoryId}`
-  const compared = try github.json(`${base}/compare/${encodeURIComponent(pull.base.ref)}...${pull.head.sha}?per_page=1`, Compared)
-  if (compared.status === "identical" || compared.status === "behind") return "FactYes" satisfies Fact
-  const timeline = try github.pages(`${base}/issues/${target.number}/timeline?per_page=100`, TimelineEntry, { maxPages: historyPages })
-  if (timeline.some((entry) => entry.event === "closed" && entry.created_at === closedAt && typeof entry.commit_id === "string")) return "FactYes" satisfies Fact
+  const branches = [...new Set([pull.base.ref, repository.default_branch ?? pull.base.ref])]
+  for (const branch of branches) {
+    const compared = try github.json(`${base}/compare/${encodeURIComponent(branch)}...${pull.head.sha}?per_page=1`, Compared)
+    if (compared.status === "identical" || compared.status === "behind") return "FactYes" satisfies Fact
+  }
   const mine = try github.pages(`${base}/pulls/${target.number}/commits?per_page=100`, CommitRead, { maxPages: historyPages })
   const headlines = new Set([pull.title, ...mine.map((entry) => entry.commit.message)].map(headlineOf))
-  const query = new URLSearchParams({ sha: pull.base.ref, author: author.login, since: pull.created_at, per_page: "100" })
-  const merged = try github.pages(`${base}/commits?${query.toString()}`, CommitRead, { maxPages: historyPages })
-  return (merged.some((entry) => headlines.has(headlineOf(entry.commit.message))) ? "FactYes" : "FactNo") satisfies Fact
+  const identities = new Set([
+    author.login,
+    `${author.login}@users.noreply.github.com`,
+    `${author.id}+${author.login}@users.noreply.github.com`,
+    ...mine.flatMap(({ commit }) => [commit.author?.name, commit.author?.email]),
+  ].flatMap((value) => value === undefined || value.trim() === "" ? [] : [value.trim().toLowerCase()]))
+  for (const branch of branches) {
+    const query = new URLSearchParams({ sha: branch, since: pull.created_at, per_page: "100" })
+    const merged = try github.pages(`${base}/commits?${query.toString()}`, CommitRead, { maxPages: branchPages })
+    if (merged.some((entry) => headlines.has(headlineOf(entry.commit.message)) && writtenBy(entry, author, identities))) return "FactYes" satisfies Fact
+  }
+  return "FactNo" satisfies Fact
 }
 
-export effect function landedElsewhere(target: PullTarget, pull: typeof CardPullRead.Type, author: CardAuthor, closedAt: string) {
-  const landed: Fact = landedRead(target, pull, author, closedAt) catch () => "FactUnknown" satisfies Fact
+export effect function landedElsewhere(target: PullTarget, pull: typeof CardPullRead.Type, author: CardAuthor, close: CloseRead) {
+  const landed: Fact = landedRead(target, pull, author, close) catch () => "FactUnknown" satisfies Fact
   return landed
+}
+
+export effect function waivedByComment(target: PullTarget, pull: typeof CardPullRead.Type, appUser: number) {
+  const comments = (try GitHub).pages(`/repositories/${target.repositoryId}/issues/${target.number}/comments?per_page=100`, CommentRead, { maxPages: branchPages }) catch () => undefined
+  if (comments === undefined) return "FactUnknown" satisfies Fact
+  const senders = new Map(comments.flatMap(({ body, user }) => user && user.id !== appUser && waiveCommand.test(body ?? "") ? [[user.id, user] as const] : []))
+  let waived: Fact = "FactNo"
+  for (const sender of senders.values()) {
+    const access = factOf(try maintainerPermissionOf(target.repositoryId, pull.base.repo.owner, sender))
+    if (access === "FactYes") return access
+    if (access === "FactUnknown") waived = access
+  }
+  return waived
 }
