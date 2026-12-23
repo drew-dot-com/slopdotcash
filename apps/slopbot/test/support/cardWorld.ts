@@ -64,6 +64,53 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.addCommit(repo.path, { author, message });
     },
     /** @throws {never} */
+    unlinkedCommit(repo: CardRepo, unlinkedAuthor: { readonly name: string; readonly email: string }, message: string): void {
+      world.addCommit(repo.path, { unlinkedAuthor, message });
+    },
+    /** @throws {never} */
+    landOnBranch(repo: CardRepo, number: number, branch: string, from: string = repo.path): void {
+      const sha = world.addCommit(repo.path, { branch, parents: [world.repo(repo.path).branches.get("main") ?? ""], author: "mona", message: `Rework of #${number}` });
+      world.addTimelineEvent(repo.path, number, { event: "referenced", actor: "mona", commit_id: sha, commit_url: `${fake.authority}/repos/${from}/commits/${sha}` });
+    },
+    /** @throws {never} */
+    changeClose(repo: CardRepo, number: number, change: { readonly later?: number; readonly commit?: string; readonly viaApp?: string }): void {
+      const event = world.pull(repo.path, number).timeline.findLast((entry) => entry.event === "closed");
+      if (event === undefined) return;
+      Object.assign(event, {
+        createdAt: new Date(Date.parse(event.createdAt) + (change.later ?? 0)).toISOString(),
+        details: {
+          ...event.details,
+          ...(change.commit === undefined ? {} : { commit_id: change.commit }),
+          ...(change.viaApp === undefined ? {} : { performed_via_github_app: { id: 1, slug: change.viaApp } }),
+        },
+      });
+    },
+    /** @throws {never} */
+    comment(repo: CardRepo, number: number, author: string, body: string): void {
+      world.addComment(repo.path, number, { author, body });
+    },
+    /** @throws {never} */
+    member(repo: CardRepo, login: string): void {
+      world.setPermission(repo.path, login, "write");
+    },
+    /** @throws {never} */
+    uninstallFrom(repo: CardRepo): void {
+      const installation = world.installation(installId);
+      if (installation === undefined) return;
+      const others = world.repositories().map((entry) => entry.id).filter((id) => id !== repo.repositoryId);
+      Object.assign(installation, { repositories: new Set(others) });
+    },
+    /** @throws {never} */
+    installEverywhere(): void {
+      Object.assign(world.installation(installId) ?? {}, { repositories: "all" });
+    },
+    /** @throws {never} */
+    installationOf(owner: string, name: string): string | undefined {
+      const repo = world.findRepo(`${owner}/${name}`);
+      const installation = world.installation(installId);
+      return repo !== undefined && installation !== undefined && world.covers(installation, repo) ? String(installId) : undefined;
+    },
+    /** @throws {never} */
     pushHead(repo: CardRepo, number: number): void {
       world.setBranch(repo.path, "main", world.pull(repo.path, number).headSha);
     },
@@ -82,6 +129,10 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
     /** @throws {never} */
     deleteAuthor(repo: CardRepo, number: number): void {
       Object.assign(world.pull(repo.path, number), { author: world.findAccount("ghost") ?? world.addUser({ id: 10_137, login: "ghost" }) });
+    },
+    /** @throws {never} */
+    loseReply(match: string | RegExp): void {
+      fake.alterNext(match, () => new Response("{}", { status: 502 }));
     },
     /** @throws {never} */
     fail(match: string | RegExp, status: number, times: number): void {
