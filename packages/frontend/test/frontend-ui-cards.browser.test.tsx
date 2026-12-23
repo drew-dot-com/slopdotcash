@@ -14,7 +14,7 @@ const hour = 3_600_000;
 const day = 24 * hour;
 const from = (ms: number) => new Date(Date.now() + ms).toISOString();
 const continueButton = named("button", "Continue to Stripe");
-const agreeBox = named("checkbox", "I agree that Rowoon Inc., on behalf of Slop Cash", { exact: false });
+const agreeBox = named("checkbox", "I agree that Rowoon Inc., which provides this service under license from Slop Cash", { exact: false });
 const notOn: Target = { text: "Saving a card is not on yet." };
 const pictures = import.meta.env.VITE_CARD_PICTURES as string | undefined;
 
@@ -92,7 +92,7 @@ describe("Save a card for a pull request", () => {
     await shown({ text: "If a maintainer closes it without using it, you pay $2." }).toMatchObject({ visible: true });
     await shown({ text: "3 days before any charge" }).toMatchObject({ visible: true });
     await shown({ text: "Saving a card also brings back your other pull requests that closed for lack of one." }).toMatchObject({ visible: true });
-    await shown({ text: "Rowoon Inc. bills you on behalf of Slop Cash." }).toMatchObject({ visible: true });
+    await shown({ text: "This service is provided by Rowoon Inc. under license from Slop Cash." }).toMatchObject({ visible: true });
     await accessible();
     await picture("card-author");
     await phone("card-author");
