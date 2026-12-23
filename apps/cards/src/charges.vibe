@@ -1,8 +1,8 @@
 // spec/cards/charges.md, "One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode"; spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it"; spec/cards/charges.md, "A refund that fails or waits a day is told to an administrator"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
 import { isoAt, isoNow, millisOf, nowSeconds } from "@repo/platform/clock"
 import { D1, type Statement, first, list, rows, sql } from "@repo/platform/d1"
-import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterNotice, claimSeconds, confirmedSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, refundPatience, refundsNow, sendStep, takesNewWork } from "../gen/cards__charges.effect.vibe"
-import { rejectionCents } from "../gen/slopbot__cardGate.effect.vibe"
+import { type ChargeState, type Notice, type RefundAnswer, type Seen, afterNotice, claimSeconds, dailyLimitCents, refundAlertSeconds, refundAnswer, refundPatience, refundsNow, sendStep, takesNewWork } from "../gen/cards__charges.effect.vibe"
+import { confirmationSeconds, rejectionCents } from "../gen/slopbot__cardGate.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
 import { CardSettings, type PaidMode, allows } from "./config.vibe"
 import { type Payment, pay, paymentsSince, refund, refundStands } from "./stripe.vibe"
@@ -66,7 +66,7 @@ function among(settings: typeof CardSettings.Service, column: Statement) {
 
 effect function mayBeCharged() {
   const settings = try CardSettings
-  const oldest = try isoAt(((try nowSeconds()) - confirmedSeconds) * 1000)
+  const oldest = try isoAt(((try nowSeconds()) - confirmationSeconds) * 1000)
   return sql`r.outcome = 'confirmed' AND r.confirmed_at <= ${try isoNow()} AND r.confirmed_at > ${oldest} AND ${among(settings, sql`r.repository_id`)}
       AND NOT EXISTS (SELECT 1 FROM card_trusted t WHERE t.repository_id = r.repository_id AND t.github_id = r.author_id)`
 }
@@ -173,8 +173,8 @@ effect function settleCharge(charge: typeof ChargeRow.Type, mode: PaidMode) {
     case "TakeFailed":
       try applyNotice(mode, pull, "PaymentFailed", known?.id ?? null)
       return
-    case "GiveUp":
-      try (try D1).run(sql`UPDATE card_charges SET state = 'failed', updated_at = ${try isoNow()} WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND state = 'sending'`)
+    case "ReleaseClaim":
+      try (try D1).run(sql`DELETE FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND state = 'sending'`)
       return
     case "SendCharge": {
       if (payer === undefined) return

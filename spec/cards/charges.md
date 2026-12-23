@@ -61,8 +61,8 @@ pure def lawTestModeWorksOnlyWhereNamed(mode: G::CardMode, listed: int, named: b
 that was already open saves nothing and its card is detached, nothing is
 claimed and nothing is sent. Refunds, removals, Stripe's notices and the daily
 comparison go on, for the kind of money the key moves. A charge that was
-already claimed is only looked up: one that Stripe has is settled, and one it
-does not know ends failed and costs nothing.
+already claimed is only looked up: one that Stripe has is settled, and the row
+of one it does not know is removed.
 
 ```quint
 pure def takesNewWork(ready: Readiness): bool = ready == Ready
@@ -146,27 +146,27 @@ row. A run claims every five minutes, so a confirmation is seen in time. It
 requires a confirmed rejection confirmed under 15 minutes ago, an ask with a
 comment that was made in the same mode, an active card of the same mode saved
 by the author, a repository that still uses the gate, an author who is not on
-its trusted list, and no earlier row for that pull request in any mode. All charges claimed in one UTC
-day and mode stay within $100. At the limit nothing more is claimed that day,
-an administrator is told once, and the next day continues with whatever is
-still confirmed. In record mode the row is only a note, and needs a recorded
+its trusted list, and no earlier row for that pull request in any mode. All
+charges claimed in one UTC day and mode stay within $100. At the limit nothing
+more is claimed that day, an administrator is told once, and each waiting
+rejection is charged after its next fresh confirmation on a day with room. In
+record mode the row is only a note, and needs a recorded
 ask instead of a card.
 
 ```quint
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
   sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, claimedToday: int, now: int }
 pure val dailyLimitCents = 10000
-pure val confirmedSeconds = 900
 pure val claimEverySeconds = 300
 pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
-  confirmed and confirmedAt <= now and now < confirmedAt + confirmedSeconds
+  confirmed and confirmedAt <= now and now < confirmedAt + G::confirmationSeconds
 pure def withinLimit(claimedToday: int): bool = claimedToday + G::rejectionCents <= dailyLimitCents
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
     and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and withinLimit(claim.claimedToday)
 pure def lawASecondChargeIsNeverClaimed(claim: ClaimFacts): bool = claim.charged implies not(claimsCharge(claim))
 pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
-  claim.now >= claim.confirmedAt + confirmedSeconds implies not(claimsCharge(claim))
+  claim.now >= claim.confirmedAt + G::confirmationSeconds implies not(claimsCharge(claim))
 pure def lawTheDayNeverPassesTheLimit(claim: ClaimFacts): bool =
   claimsCharge(claim) implies claim.claimedToday + G::rejectionCents <= dailyLimitCents
 ```
@@ -182,15 +182,22 @@ author still not trusted and the card the charge was claimed on still the
 active one, and the send uses the same idempotency key as every other attempt
 for that pull request. Stripe forgets a key after a day, so the row is never
 sent again later than 15 minutes after its last confirmation, and never more
-than 23 hours after the claim. A row that Stripe does not know and that may not be sent any
-more ends failed, and costs nothing. When Stripe cannot be read, the row waits.
+than 23 hours after the claim. When Stripe cannot be read, the row waits.
 
-A refused card ends the charge, with no retry. Any other error, and an answer that never
-arrives, leaves the row for the next look, and the pass stops there.
+A row that Stripe does not know and that may not be sent any more is removed.
+The look comes at least four minutes after the last send, so nothing is still
+on its way. Slopbot confirms a rejection again only while no row stands for it,
+so the same rejection is claimed anew after its next fresh confirmation, with
+the same idempotency key, and only a card Stripe refused ends as failed. A
+rejection that the day's limit held back never had a row, and waits the same
+way.
+
+A refused card ends the charge, with no retry. Any other error, and an answer
+that never arrives, leaves the row for the next look, and the pass stops there.
 
 ```quint
 type Seen = SeenNothing | SeenPaid | SeenRefunded | SeenDisputed | SeenFailed | SeenMoving | Unreadable
-type SendStep = Wait | TakePaid | TakeRefunded | TakeDisputed | TakeFailed | SendCharge | GiveUp
+type SendStep = Wait | TakePaid | TakeRefunded | TakeDisputed | TakeFailed | SendCharge | ReleaseClaim
 pure val claimSeconds = 240
 pure val resendSeconds = 82800
 pure def sendStep(seen: Seen, claimedAt: int, stillDue: bool, now: int): SendStep =
@@ -201,10 +208,14 @@ pure def sendStep(seen: Seen, claimedAt: int, stillDue: bool, now: int): SendSte
     | SeenFailed => TakeFailed
     | SeenMoving => Wait
     | Unreadable => Wait
-    | SeenNothing => if (stillDue and now < claimedAt + resendSeconds) SendCharge else GiveUp
+    | SeenNothing => if (stillDue and now < claimedAt + resendSeconds) SendCharge else ReleaseClaim
   }
 pure def lawNeverSentUnlessStripeHasNothing(seen: Seen, claimedAt: int, stillDue: bool, now: int): bool =
   sendStep(seen, claimedAt, stillDue, now) == SendCharge implies (seen == SeenNothing and stillDue and now < claimedAt + resendSeconds)
+pure def lawAChargeStripeNeverTookIsNotFailed(claimedAt: int, stillDue: bool, now: int): bool =
+  sendStep(SeenNothing, claimedAt, stillDue, now) != TakeFailed
+pure def lawAMovedPaymentIsNeverReleased(seen: Seen, claimedAt: int, stillDue: bool, now: int): bool =
+  sendStep(seen, claimedAt, stillDue, now) == ReleaseClaim implies seen == SeenNothing
 pure def lawAnUnreadableStripeWaits(claimedAt: int, stillDue: bool, now: int): bool =
   sendStep(Unreadable, claimedAt, stillDue, now) == Wait
 ```

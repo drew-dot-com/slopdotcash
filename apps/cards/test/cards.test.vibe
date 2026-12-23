@@ -180,8 +180,8 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
       { shape: {}, facts: {} },
       { shape: { outcome: "waived" }, facts: { confirmed: false } },
       { shape: { outcome: "pending" }, facts: { confirmed: false } },
-      { shape: { age: hour }, facts: { now: claimBase.confirmedAt + 3600 } },
-      { shape: { age: hour - 1000 }, facts: { now: claimBase.confirmedAt + 3599 } },
+      { shape: { age: 15 * minute }, facts: { now: claimBase.confirmedAt + 900 } },
+      { shape: { age: 15 * minute - 1000 }, facts: { now: claimBase.confirmedAt + 899 } },
       { shape: { age: -minute }, facts: { now: claimBase.confirmedAt - 60 } },
       { shape: { commented: false }, facts: { commented: false } },
       { shape: { enabled: false }, facts: { enabled: false } },
@@ -272,7 +272,7 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     try world.run(chargeRun)
     world.clock.advance(hour)
     try world.run(chargeRun)
-    assert.deepStrictEqual(try states(world), ["paid", "failed"])
+    assert.deepStrictEqual(try states(world), ["paid"])
     assert.deepStrictEqual([world.stripe.payments.length, (try world.holder(13))?.state], [1, "active"])
   })
 
@@ -284,7 +284,7 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     try world.mark(repo, 1, "waived")
     world.clock.advance(10 * minute)
     try world.run(chargeRun)
-    assert.deepStrictEqual([try states(world), world.stripe.payments.length], [["failed"], 0])
+    assert.deepStrictEqual([try states(world), world.stripe.payments.length], [[], 0])
   })
 
   it.effect("a Stripe that cannot be read holds every send, however long", () => effect {
