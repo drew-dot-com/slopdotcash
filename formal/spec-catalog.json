@@ -5079,18 +5079,18 @@
     },
     {
       "path": "spec/cards/charges.md",
-      "sha256": "c87f0cb0a709444bed787bf474c7197aec3da1adc76148a695ba79a7db9519f1",
+      "sha256": "86432b65bd146575646aff54e52ae71c4c4b47724b57c7f8796581dafdd3ebed",
       "module": "cards__charges",
       "stories": [
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
-          "line": 11
+          "line": 12
         }
       ],
       "rules": [
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
-          "line": 17,
+          "line": 18,
           "definitions": [
             "KeyKind",
             "Readiness",
@@ -5104,7 +5104,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Paused stops new cards and charges, and money still goes back",
-          "line": 58,
+          "line": 59,
           "definitions": [
             "takesNewWork",
             "returnsMoney",
@@ -5114,7 +5114,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
-          "line": 77,
+          "line": 78,
           "definitions": [
             "StartAnswer",
             "StartFacts",
@@ -5128,7 +5128,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
-          "line": 111,
+          "line": 112,
           "definitions": [
             "SaveFacts",
             "accountsPerCard",
@@ -5139,7 +5139,7 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
-          "line": 142,
+          "line": 144,
           "definitions": [
             "ClaimFacts",
             "dailyLimitCents",
@@ -5154,13 +5154,19 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
-          "line": 174,
+          "line": 178,
           "definitions": [
             "Seen",
             "SendStep",
+            "SendLedger",
             "claimSeconds",
             "resendSeconds",
+            "keySeconds",
+            "maySend",
+            "afterSend",
+            "oneAtMost",
             "sendStep",
+            "lawOneRejectionNeverHasTwoPayments",
             "lawNeverSentUnlessStripeHasNothing",
             "lawAChargeStripeNeverTookIsNotFailed",
             "lawAMovedPaymentIsNeverReleased",
@@ -5169,31 +5175,42 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it",
-          "line": 223,
+          "line": 255,
           "definitions": [
             "CardState",
             "afterRefusal",
+            "keepsLock",
+            "afterSettling",
+            "reasonAtLeast",
+            "reasonAtMost",
+            "readableReason",
+            "clearsAccount",
             "afterRemoval",
             "lawRemovalNeverUnlocks",
-            "lawANewerCardIsNotFailed"
+            "lawANewerCardIsNotFailed",
+            "lawApprovalLocksNobody",
+            "lawARefusalLockNeverClearsItself",
+            "lawAnExpiredRejectionKeepsTheLock"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
-          "line": 243,
+          "line": 303,
           "definitions": [
             "ChargeState",
             "RefundAnswer",
             "refundSeconds",
+            "goesBack",
             "refundsNow",
             "refundAnswer",
             "lawOnlyPaidMoneyGoesBack",
+            "lawOnlyAStandingRejectionKeepsTheMoney",
             "lawOneRequestAPerson"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A refund that fails or waits a day is told to an administrator",
-          "line": 270,
+          "line": 336,
           "definitions": [
             "refundAlertSeconds",
             "refundPatience",
@@ -5203,20 +5220,22 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
-          "line": 291,
+          "line": 357,
           "definitions": [
             "Notice",
             "toleranceSeconds",
             "signedInTime",
+            "showsPayment",
             "afterNotice",
             "lawADisputeStands",
+            "lawAnInquiryIsNoDispute",
             "lawARepeatedNoticeChangesNothing",
             "lawAPaymentIsNeverForgotten"
           ]
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
-          "line": 322,
+          "line": 398,
           "definitions": [
             "compareSeconds",
             "stuckSeconds",
@@ -5227,13 +5246,17 @@
         },
         {
           "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
-          "line": 351,
+          "line": 428,
           "definitions": [
             "listedValues",
             "startBase",
             "saveBase",
             "claimBase",
-            "claimedAtValues",
+            "firstSentAtValues",
+            "ledgerValues",
+            "unsettledValues",
+            "writtenValues",
+            "markValues",
             "chargedAtValues",
             "confirmedAtValues",
             "dueSinceValues",
@@ -40986,7 +41009,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "8c9b96fc6905066343e64e511087c80404b9f549bacede26adbc5ebdaecffdaa",
+      "sha256": "f0f95a73a465563354a3b0e36e4a9d93b864501631e9aab792cbe09d51e6bbfe",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -41011,6 +41034,7 @@
             "enableOutcome",
             "lawOffAuthorizesNothing",
             "lawPausedAuthorizesNothing",
+            "lawARepositoryOffTheListStops",
             "lawEnablingNeedsWriteAccess",
             "lawAProjectNeverUsesCards",
             "lawAPrivateRepositoryNeverUsesCards"
@@ -41018,7 +41042,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 91,
+          "line": 94,
           "definitions": [
             "Standing",
             "AuthorFacts",
@@ -41044,14 +41068,17 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 149,
+          "line": 152,
           "definitions": [
             "olderThanGate",
+            "cardedStep",
             "openStep",
             "lawOnlyANewcomerIsAsked",
             "lawOffChangesNothing",
             "lawRecordWritesNothingToGithub",
             "lawTheSixthIsRefused",
+            "lawASavedCardIsNotAskedForAgain",
+            "lawALostCardIsAskedForAgain",
             "lawClosesOnlyAStandingAskAfterADay",
             "lawAReopenAfterTheCloseStands",
             "lawUnknownStandingIsNotAsked"
@@ -41059,7 +41086,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
-          "line": 193,
+          "line": 213,
           "definitions": [
             "ReviewFacts",
             "reviewsCarded",
@@ -41070,7 +41097,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 224,
+          "line": 244,
           "definitions": [
             "Closer",
             "CloserFacts",
@@ -41091,7 +41118,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 317,
+          "line": 337,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -41100,25 +41127,30 @@
             "soonSeconds",
             "soonLookSeconds",
             "strandedSeconds",
+            "lapsed",
             "recheckStep",
             "noticeEnd",
             "nextRecheck",
             "lawTheNextLookIsLaterAndWithinADay",
             "lawAListTooLongNeverConfirms",
             "lawConfirmsOnlyACertainRejection",
+            "lawNoCardAtTheEndIsNeverCharged",
             "lawAMissingAnswerNeverConfirms",
             "lawAReopenedPullIsNeverConfirmed"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 399,
+          "line": 427,
           "definitions": [
             "CommandStep",
             "RejectionMark",
+            "ChargeHeld",
             "commandStep",
             "mayNotice",
             "mayConfirm",
+            "reopenEnds",
+            "lawAReopenStopsAChargeNotYetMade",
             "lawOnlyAMaintainerCommands",
             "lawAMaintainerCanAlwaysWaive",
             "lawAWaivedRejectionStays"
@@ -41126,7 +41158,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 429,
+          "line": 460,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -41138,7 +41170,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 455,
+          "line": 486,
           "definitions": [
             "viewBase",
             "viewValues",
@@ -41179,13 +41211,13 @@
         },
         {
           "target": "./reviewCap.md",
-          "line": 199
+          "line": 219
         }
       ]
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "9322e0e20a14f7b9dc1ebd74a1097707c05cefba81f7aca8617d099615be8beb",
+      "sha256": "23ce60430c40e4af78ecdd4e91df7017b2aa5d4bfa656fd120d79eaab7abfe46",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -41229,8 +41261,12 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 94,
+          "line": 95,
           "definitions": [
+            "setupPerWindow",
+            "setupWindowSeconds",
+            "setupAdmitted",
+            "lawTheSixtyFirstWaits",
             "Outcome",
             "Money",
             "PullShown",
@@ -41244,8 +41280,9 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 141,
+          "line": 154,
           "definitions": [
+            "recentValues",
             "startSamples",
             "trySamples",
             "factsValues",
@@ -41266,6 +41303,10 @@
         {
           "target": "../cards/charges.md",
           "line": 7
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 112
         }
       ]
     },

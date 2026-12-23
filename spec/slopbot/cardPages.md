@@ -82,7 +82,8 @@ no card number, so none is shown. It lists each charge with its pull request,
 offers the refund while the service says one is due, and lists the pull
 requests still in their notice. Removing a card needs a second press, and the
 warning says that removing one during a notice stops the account from using
-cards with Slopbot until Slop Cash clears it.
+cards with Slopbot until Slop Cash clears it. It also says that open pull
+requests that need a card are asked for one again, with a new 24 hours.
 
 ```quint
 type HolderState = HolderNone | HolderActive | HolderFailed | HolderBlocked | HolderRemoved
@@ -94,25 +95,37 @@ pure def lawAHeldCardIsNotRemovedHere(holder: HolderState): bool = cardHeld(hold
 ### Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub
 
 Reading and changing a repository's gate reads the member's access through the
-Slopbot installation each time. The page lists the latest 50 pull requests
+Slopbot installation each time. One member does that at most 60 times in ten
+minutes. A repository that does not exist, one GitHub does not show and one the
+member may not write to all get the same answer. The page lists the latest 50 pull requests
 that were asked, with what became of them. A waive is recorded at once, so
 nothing more can be charged and a charge already made is refunded, and then
 Slopbot is asked to say so on the pull request. When Slopbot cannot be reached
 the waive still stands and the page says that the comment waits. Trusting an
-account by its login puts its permanent ID on the list at once and asks
+account by its login puts its permanent ID on the list at once, with the login
+it had then, so that the page asks GitHub for no names, and asks
 Slopbot to reopen what it closed; a pull request of theirs in its notice is
 waived. Slopbot reads the sender's access again before it waives.
+
+An operator who holds the operator secret can clear an account that Slop Cash
+locked: `POST /api/v1/operator/card-accounts` with the account's permanent ID
+and a reason. The [card service](../cards/charges.md) records it. Anyone else is
+told there is nothing there.
 
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.
 
 ```quint
+pure val setupPerWindow = 60
+pure val setupWindowSeconds = 600
+pure def setupAdmitted(recent: int): bool = recent < setupPerWindow
+pure def lawTheSixtyFirstWaits(recent: int): bool = recent >= setupPerWindow implies not(setupAdmitted(recent))
 type Outcome = NoOutcome | Marked({ mark: G::RejectionMark })
 type Money = NoMoney | Held({ state: C::ChargeState })
 type PullShown = WaitingForCard | WaitingForDecision | ClosedWithoutCard | InNotice | ChargeSending | ChargePaid | ChargeFailed
   | ChargeDisputed | RefundComing | ChargeRefunded | ChargeWaived | ChargeNoted | OwesNothing
 pure def isMarked(ruling: Outcome, mark: G::RejectionMark): bool = match ruling { | Marked(held) => held.mark == mark | NoOutcome => false }
-pure def forgiven(ruling: Outcome): bool = isMarked(ruling, G::Waived) or isMarked(ruling, G::Landed)
+pure def forgiven(ruling: Outcome): bool = ruling != NoOutcome and not(isMarked(ruling, G::Confirmed))
 pure def pullShown(ask: G::AskState, ruling: Outcome, money: Money): PullShown =
   match money {
     | Held(charge) =>
@@ -141,6 +154,7 @@ pure def lawANoticeCanBeWaived(ask: G::AskState): bool = mayWaive(pullShown(ask,
 ### Samples cover each answer, card and charge
 
 ```quint
+pure val recentValues = Set(0, 59, 60, 61)
 pure val startSamples = Set(C::MayStart, C::CardsOff, C::NotAsked, C::TermsChanged, C::PersonBlocked, C::TooManyStarts)
 pure val trySamples = Set(NeverTried, TryOpen, TrySaved, TryRefused, TryWithdrawn)
 pure val factsValues = tuples(startSamples, Set(true, false), Set(true, false), trySamples, Set(true, false), Set(true, false))

@@ -4,7 +4,8 @@ Operator decision, 23 December 2026: one Worker, `slop-cards`, talks to Stripe
 for the [card gate](../slopbot/cardGate.md). It has no public address. The site
 reaches it through a service binding, and it reads Slopbot's asks and
 rejections from the shared database. It owns `card_holders`, `card_charges`,
-`card_consents`, `card_refunds` and `card_alerts`. It keeps Stripe's
+`card_consents`, `card_refunds`, `card_alerts`, `card_sends`, `card_locks` and
+`card_clears`. It keeps Stripe's
 references and an opaque card fingerprint, and never a card number, a name or
 an expiry. A log line carries counts, states and error codes only.
 
@@ -115,7 +116,8 @@ from Stripe, matches it to the consent that opened the page, and saves it in
 one statement that counts the other accounts that ever saved the same
 fingerprint in the same mode. The fingerprint is kept on the consent, so an
 account that removed or replaced the card still counts. A fourth account is
-refused, and so is a card that a now blocked account ever saved. A consent is
+refused, and so is a card that a now blocked account ever saved. A failed or
+blocked account of the other mode counts for nothing. A consent is
 used once: a repeated notice changes nothing, and a page finished after its
 owner removed their card saves nothing. A live card is never replaced by a test
 one, and a blocked or failed account stays so.
@@ -146,7 +148,8 @@ row. A run claims every five minutes, so a confirmation is seen in time. It
 requires a confirmed rejection confirmed under 15 minutes ago, an ask with a
 comment that was made in the same mode, an active card of the same mode saved
 by the author, a repository that still uses the gate, an author who is not on
-its trusted list, and no earlier row for that pull request in any mode. All
+its trusted list, no earlier row for that pull request in any mode, and no
+first send for it 23 hours ago or more. All
 charges claimed in one UTC day and mode stay within $100. At the limit nothing
 more is claimed that day, an administrator is told once, and each waiting
 rejection is charged after its next fresh confirmation on a day with room. In
@@ -155,7 +158,7 @@ ask instead of a card.
 
 ```quint
 type ClaimFacts = { confirmed: bool, confirmedAt: int, commented: bool, askedInMode: bool, activeCard: bool,
-  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, claimedToday: int, now: int }
+  sameMode: bool, enabled: bool, allowed: bool, trusted: bool, charged: bool, firstSentAt: int, claimedToday: int, now: int }
 pure val dailyLimitCents = 10000
 pure val claimEverySeconds = 300
 pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
@@ -163,7 +166,8 @@ pure def freshlyConfirmed(confirmed: bool, confirmedAt: int, now: int): bool =
 pure def withinLimit(claimedToday: int): bool = claimedToday + G::rejectionCents <= dailyLimitCents
 pure def claimsCharge(claim: ClaimFacts): bool =
   freshlyConfirmed(claim.confirmed, claim.confirmedAt, claim.now) and claim.commented and claim.askedInMode and claim.activeCard and claim.sameMode
-    and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and withinLimit(claim.claimedToday)
+    and claim.enabled and claim.allowed and not(claim.trusted) and not(claim.charged) and maySend(claim.firstSentAt, claim.now)
+    and withinLimit(claim.claimedToday)
 pure def lawASecondChargeIsNeverClaimed(claim: ClaimFacts): bool = claim.charged implies not(claimsCharge(claim))
 pure def lawAStaleConfirmationIsNeverCharged(claim: ClaimFacts): bool =
   claim.now >= claim.confirmedAt + G::confirmationSeconds implies not(claimsCharge(claim))
@@ -174,50 +178,78 @@ pure def lawTheDayNeverPassesTheLimit(claim: ClaimFacts): bool =
 ### A claimed charge is looked up at Stripe before every send, and never sent blindly
 
 The row says `sending` before Stripe hears anything. Before each send the
-service lists Stripe's payments made since the claim and looks for the pull
+service lists Stripe's payments and looks for the pull
 request in their metadata. One that is there is taken as the answer, whatever
 the reason ours was lost. When there is none, one more statement checks that
 the rejection is still freshly confirmed, the repository still allowed, the
 author still not trusted and the card the charge was claimed on still the
 active one, and the send uses the same idempotency key as every other attempt
-for that pull request. Stripe forgets a key after a day, so the row is never
-sent again later than 15 minutes after its last confirmation, and never more
-than 23 hours after the claim. When Stripe cannot be read, the row waits.
+for that pull request. When Stripe cannot be read, the row waits.
+
+One rejection never has two successful payments, whatever Stripe answers. A
+server error or a lost answer can hide a payment that Stripe finishes later,
+and only the idempotency key keeps a second one from being made. Stripe
+repeats its first answer for a key for at least a day. So the time of the first
+send is written before it, outlives the row, and nothing is sent for that pull
+request once 23 hours have passed since. A rejection whose first send had no
+clear answer for that long is never charged. An answer that says Stripe did
+nothing, such as a refused key or a rate limit, on the very first send takes
+that time back. The look at Stripe reaches back to the close or the first send,
+whichever is earlier.
 
 A row that Stripe does not know and that may not be sent any more is removed.
-The look comes at least four minutes after the last send, so nothing is still
-on its way. Slopbot confirms a rejection again only while no row stands for it,
+The look comes at least four minutes after the last send, and a row that
+changed meanwhile stays. A payment that shows up after its row was removed
+makes the row again, from its own metadata, and what it took goes back unless
+the rejection still stands. Slopbot confirms a rejection again only while no row stands for it,
 so the same rejection is claimed anew after its next fresh confirmation, with
 the same idempotency key, and only a card Stripe refused ends as failed. A
 rejection that the day's limit held back never had a row, and waits the same
 way.
 
-A refused card ends the charge, with no retry. Any other error, and an answer
-that never arrives, leaves the row for the next look, and the pass stops there.
+A refused card ends the charge, with no retry. A request that Stripe will not
+take, such as the same key with a replaced card, leaves its own row for the next
+look and the pass goes on. Any other error, and an answer that never arrives,
+leaves the row too, and the pass stops there.
 
 ```quint
-type Seen = SeenNothing | SeenPaid | SeenRefunded | SeenDisputed | SeenFailed | SeenMoving | Unreadable
-type SendStep = Wait | TakePaid | TakeRefunded | TakeDisputed | TakeFailed | SendCharge | ReleaseClaim
+type Seen = SeenNothing | SeenPaid | SeenInquired | SeenRefunded | SeenDisputed | SeenFailed | SeenMoving | Unreadable
+type SendStep = Wait | TakePaid | TakeInquired | TakeRefunded | TakeDisputed | TakeFailed | SendCharge | ReleaseClaim
+type SendLedger = { firstSentAt: int, keyUsedAt: int, payments: int }
 pure val claimSeconds = 240
 pure val resendSeconds = 82800
-pure def sendStep(seen: Seen, claimedAt: int, stillDue: bool, now: int): SendStep =
+pure val keySeconds = 86400
+pure def maySend(firstSentAt: int, now: int): bool = firstSentAt <= 0 or now < firstSentAt + resendSeconds
+pure def afterSend(ledger: SendLedger, arrives: bool, now: int): SendLedger =
+  val first = if (ledger.firstSentAt <= 0) now else ledger.firstSentAt
+  if (not(maySend(ledger.firstSentAt, now))) ledger
+  else if (not(arrives) or (ledger.keyUsedAt > 0 and now < ledger.keyUsedAt + keySeconds)) { ...ledger, firstSentAt: first }
+  else { firstSentAt: first, keyUsedAt: now, payments: ledger.payments + 1 }
+pure def oneAtMost(ledger: SendLedger): bool =
+  (ledger.payments == 0 and ledger.keyUsedAt == 0)
+    or (ledger.payments == 1 and ledger.firstSentAt > 0 and ledger.keyUsedAt >= ledger.firstSentAt)
+pure def sendStep(seen: Seen, firstSentAt: int, stillDue: bool, now: int): SendStep =
   match seen {
     | SeenPaid => TakePaid
+    | SeenInquired => TakeInquired
     | SeenRefunded => TakeRefunded
     | SeenDisputed => TakeDisputed
     | SeenFailed => TakeFailed
     | SeenMoving => Wait
     | Unreadable => Wait
-    | SeenNothing => if (stillDue and now < claimedAt + resendSeconds) SendCharge else ReleaseClaim
+    | SeenNothing => if (stillDue and maySend(firstSentAt, now)) SendCharge else ReleaseClaim
   }
-pure def lawNeverSentUnlessStripeHasNothing(seen: Seen, claimedAt: int, stillDue: bool, now: int): bool =
-  sendStep(seen, claimedAt, stillDue, now) == SendCharge implies (seen == SeenNothing and stillDue and now < claimedAt + resendSeconds)
-pure def lawAChargeStripeNeverTookIsNotFailed(claimedAt: int, stillDue: bool, now: int): bool =
-  sendStep(SeenNothing, claimedAt, stillDue, now) != TakeFailed
-pure def lawAMovedPaymentIsNeverReleased(seen: Seen, claimedAt: int, stillDue: bool, now: int): bool =
-  sendStep(seen, claimedAt, stillDue, now) == ReleaseClaim implies seen == SeenNothing
-pure def lawAnUnreadableStripeWaits(claimedAt: int, stillDue: bool, now: int): bool =
-  sendStep(Unreadable, claimedAt, stillDue, now) == Wait
+pure def lawOneRejectionNeverHasTwoPayments(ledger: SendLedger, arrives: bool, now: int): bool =
+  (oneAtMost(ledger) and now > 0 and now >= ledger.firstSentAt) implies
+    (oneAtMost(afterSend(ledger, arrives, now)) and afterSend(ledger, arrives, now).payments <= 1)
+pure def lawNeverSentUnlessStripeHasNothing(seen: Seen, firstSentAt: int, stillDue: bool, now: int): bool =
+  sendStep(seen, firstSentAt, stillDue, now) == SendCharge implies (seen == SeenNothing and stillDue and maySend(firstSentAt, now))
+pure def lawAChargeStripeNeverTookIsNotFailed(firstSentAt: int, stillDue: bool, now: int): bool =
+  sendStep(SeenNothing, firstSentAt, stillDue, now) != TakeFailed
+pure def lawAMovedPaymentIsNeverReleased(seen: Seen, firstSentAt: int, stillDue: bool, now: int): bool =
+  sendStep(seen, firstSentAt, stillDue, now) == ReleaseClaim implies seen == SeenNothing
+pure def lawAnUnreadableStripeWaits(firstSentAt: int, stillDue: bool, now: int): bool =
+  sendStep(Unreadable, firstSentAt, stillDue, now) == Wait
 ```
 
 ### A failed charge, or a card removed during a notice, locks the account until Slop Cash clears it
@@ -230,22 +262,53 @@ arrives after the person replaced that card changes nothing for the newer one,
 and a charge that was never sent locks nobody. The card of a failed account is
 detached like a removed one.
 
+A refusal that only asks the cardholder to approve the payment
+(`authentication_required`) still ends that charge as failed, but locks nobody:
+the card counts as removed and the person can save one again.
+
+A lock from a removal remembers the rejections it was for. It clears by itself
+in the next run once none of them is left unsettled, because each was waived,
+landed, reopened, ended by trust or otherwise without a charge, or was charged
+after all. One that ended expired keeps the lock. A lock from a refused charge
+never clears by itself.
+
+An operator who holds the operator secret can clear a failed or blocked account
+with a written reason of 10 to 500 characters. The reason, the state it ended
+and the time are kept in `card_clears`. The account then counts as one with no
+card.
+
 ```quint
 type CardState = CardActive | CardFailed | CardBlocked | CardRemoved
-pure def afterRefusal(card: CardState, sameCard: bool): CardState = if (card == CardActive and sameCard) CardFailed else card
+pure def afterRefusal(card: CardState, sameCard: bool, approvalOnly: bool): CardState =
+  if (card != CardActive or not(sameCard)) card else if (approvalOnly) CardRemoved else CardFailed
+pure def keepsLock(mark: G::RejectionMark, charged: bool): bool =
+  not(charged) and (mark == G::Pending or mark == G::Confirmed or mark == G::Expired)
+pure def afterSettling(card: CardState, fromRemoval: bool, unsettled: int): CardState =
+  if (card == CardFailed and fromRemoval and unsettled <= 0) CardRemoved else card
+pure val reasonAtLeast = 10
+pure val reasonAtMost = 500
+pure def readableReason(written: int): bool = written >= reasonAtLeast and written <= reasonAtMost
+pure def clearsAccount(card: CardState): bool = card == CardFailed or card == CardBlocked
 pure def afterRemoval(card: CardState, inNotice: bool): CardState =
   if (card != CardActive) card else if (inNotice) CardFailed else CardRemoved
 pure def lawRemovalNeverUnlocks(card: CardState, inNotice: bool): bool =
   (card == CardFailed or card == CardBlocked) implies afterRemoval(card, inNotice) == card
-pure def lawANewerCardIsNotFailed(card: CardState): bool = afterRefusal(card, false) == card
+pure def lawANewerCardIsNotFailed(card: CardState, approvalOnly: bool): bool = afterRefusal(card, false, approvalOnly) == card
+pure def lawApprovalLocksNobody(card: CardState, sameCard: bool): bool =
+  card != CardFailed implies afterRefusal(card, sameCard, true) != CardFailed
+pure def lawARefusalLockNeverClearsItself(unsettled: int): bool = afterSettling(CardFailed, false, unsettled) == CardFailed
+pure def lawAnExpiredRejectionKeepsTheLock(charged: bool): bool = not(charged) implies keepsLock(G::Expired, charged)
 ```
 
 ### Waived and landed work is refunded whatever the repository does now, and a first charge on request
 
-A paid charge is refunded in full once its rejection is waived or its work
-landed. That holds after the gate was turned off, the repository went private
+A paid charge is refunded in full once its rejection no longer stands: it was
+waived, its work landed, or the pull request was reopened while the charge was
+being sent. A bank's inquiry about a charge is refunded in the next run too,
+because that closes it. All of that holds after the gate was turned off, the repository went private
 or was removed, and the card was removed. A person may also ask once, within
-60 days, for their first charge back. The request is recorded in one statement
+60 days, for their first charge back. Charges that go back anyway, because
+their rejection no longer stands, do not count as the first. The request is recorded in one statement
 and the next run sends it. Stripe refunds a payment in full only once, so a
 repeated refund changes nothing, and one that Stripe says is already refunded
 is recorded so. A disputed payment is not refunded, because the bank decides.
@@ -254,15 +317,18 @@ is recorded so. A disputed payment is not refunded, because the bank decides.
 type ChargeState = Recorded | Sending | Paid | Failed | Refunded | Disputed
 type RefundAnswer = RefundRecorded | NoCharge | RefundTooLate | AlreadyAsked
 pure val refundSeconds = 5184000
-pure def refundsNow(held: ChargeState, refundFailed: bool, waived: bool, landed: bool, requested: bool): bool =
-  held == Paid and not(refundFailed) and (waived or landed or requested)
+pure def goesBack(mark: G::RejectionMark): bool = mark != G::Confirmed
+pure def refundsNow(held: ChargeState, refundFailed: bool, returned: bool, inquired: bool, requested: bool): bool =
+  held == Paid and not(refundFailed) and (returned or inquired or requested)
 pure def refundAnswer(first: ChargeState, chargedAt: int, askedBefore: bool, now: int): RefundAnswer =
   if (askedBefore) AlreadyAsked
   else if (first != Paid) NoCharge
   else if (now >= chargedAt + refundSeconds) RefundTooLate
   else RefundRecorded
-pure def lawOnlyPaidMoneyGoesBack(held: ChargeState, refundFailed: bool, waived: bool, landed: bool, requested: bool): bool =
-  refundsNow(held, refundFailed, waived, landed, requested) implies held == Paid
+pure def lawOnlyPaidMoneyGoesBack(held: ChargeState, refundFailed: bool, returned: bool, inquired: bool, requested: bool): bool =
+  refundsNow(held, refundFailed, returned, inquired, requested) implies held == Paid
+pure def lawOnlyAStandingRejectionKeepsTheMoney(mark: G::RejectionMark, inquired: bool, requested: bool): bool =
+  mark != G::Confirmed implies refundsNow(Paid, false, goesBack(mark), inquired, requested)
 pure def lawOneRequestAPerson(first: ChargeState, chargedAt: int, now: int): bool =
   refundAnswer(first, chargedAt, true, now) == AlreadyAsked
 ```
@@ -284,8 +350,8 @@ for that payment once one has failed.
 pure val refundAlertSeconds = 86400
 pure val refundPatience = 5
 pure def refundOverdue(dueSince: int, now: int): bool = now >= dueSince + refundAlertSeconds
-pure def lawAFailedRefundIsNotSentAgain(held: ChargeState, waived: bool, landed: bool, requested: bool): bool =
-  not(refundsNow(held, true, waived, landed, requested))
+pure def lawAFailedRefundIsNotSentAgain(held: ChargeState, returned: bool, inquired: bool, requested: bool): bool =
+  not(refundsNow(held, true, returned, inquired, requested))
 ```
 
 ### Stripe's notices count only with a valid signature over the exact bytes received
@@ -296,13 +362,22 @@ refused, and so is one of the other mode. Notices repeat and arrive out of
 order, so each one only moves a charge forward: a payment Stripe reports as
 succeeded is paid even if ours was lost, and a refund or a dispute stands. A
 dispute marks the charge disputed and blocks the person: their card is never
-charged again and they cannot save another.
+charged again and they cannot save another. A bank's inquiry, which Stripe
+gives a status that starts with `warning_`, is not a dispute: the charge is
+paid and is refunded, and nobody is blocked. A notice that shows a payment was
+made, and finds no row for it, makes the row first.
+
+Stripe must be told to send these seven: `checkout.session.completed`,
+`payment_intent.succeeded`, `payment_intent.payment_failed`, `charge.refunded`,
+`refund.updated`, `refund.failed` and `charge.dispute.created`. Any other is
+answered and ignored.
 
 ```quint
-type Notice = PaymentSucceeded | PaymentFailed | PaymentRefunded | PaymentRefundFailed | PaymentDisputed
+type Notice = PaymentSucceeded | PaymentFailed | PaymentInquired | PaymentRefunded | PaymentRefundFailed | PaymentDisputed
 pure val toleranceSeconds = 300
 pure def signedInTime(signedAt: int, now: int): bool =
   signedAt <= now + toleranceSeconds and now <= signedAt + toleranceSeconds
+pure def showsPayment(notice: Notice): bool = notice != PaymentFailed
 pure def afterNotice(held: ChargeState, notice: Notice): ChargeState =
   if (held == Recorded or held == Disputed) held
   else if (notice == PaymentDisputed) Disputed
@@ -310,9 +385,10 @@ pure def afterNotice(held: ChargeState, notice: Notice): ChargeState =
   else if (held == Refunded) Refunded
   else if (notice == PaymentRefunded) Refunded
   else if (held == Paid) Paid
-  else if (notice == PaymentSucceeded) Paid
+  else if (notice == PaymentSucceeded or notice == PaymentInquired) Paid
   else Failed
 pure def lawADisputeStands(held: ChargeState, notice: Notice): bool = held == Disputed implies afterNotice(held, notice) == Disputed
+pure def lawAnInquiryIsNoDispute(held: ChargeState): bool = held != Disputed implies afterNotice(held, PaymentInquired) != Disputed
 pure def lawARepeatedNoticeChangesNothing(held: ChargeState, notice: Notice): bool =
   afterNotice(afterNotice(held, notice), notice) == afterNotice(held, notice)
 pure def lawAPaymentIsNeverForgotten(held: ChargeState, notice: Notice): bool =
@@ -330,7 +406,8 @@ and applies any whose notice never came. Then it lists Stripe's card-gate paymen
 days and compares them with its own rows. A payment without a row, a row
 without its payment, a state the two disagree on, and a row left `sending` for
 an hour each count as a difference, and any difference tells an administrator
-once that day. Apart from the disputes, the comparison changes nothing.
+once that day. A successful payment without a row gets its row, so that it can
+go back. Apart from that and the disputes, the comparison changes nothing.
 
 ```quint
 pure val compareSeconds = 259200
@@ -339,10 +416,10 @@ pure def agrees(held: ChargeState, seen: Seen): bool =
   match held {
     | Recorded => seen == SeenNothing
     | Sending => false
-    | Paid => seen == SeenPaid
+    | Paid => seen == SeenPaid or seen == SeenInquired
     | Failed => seen == SeenNothing or seen == SeenFailed
     | Refunded => seen == SeenRefunded
-    | Disputed => seen == SeenDisputed
+    | Disputed => seen == SeenDisputed or seen == SeenRefunded
   }
 pure def lawAMissedDisputeDiffers(held: ChargeState): bool = held != Disputed implies not(agrees(held, SeenDisputed))
 pure def lawAPaymentWeCallFailedDiffers(held: ChargeState): bool = held == Failed implies not(agrees(held, SeenPaid))
@@ -357,8 +434,13 @@ pure val startBase: StartFacts = { ready: true, allowed: true, enabled: true, co
 pure val saveBase: SaveFacts = { consentOpen: true, sameMode: true, attached: true, personBlocked: false, personFailed: false, liveAlready: false,
   takingNew: true, testCard: false, otherAccounts: 0, blockedAccount: false }
 pure val claimBase: ClaimFacts = { confirmed: true, confirmedAt: 1000000, commented: true, askedInMode: true, activeCard: true, sameMode: true,
-  enabled: true, allowed: true, trusted: false, charged: false, claimedToday: 0, now: 1000600 }
-pure val claimedAtValues = Set(1000000)
+  enabled: true, allowed: true, trusted: false, charged: false, firstSentAt: 0, claimedToday: 0, now: 1000600 }
+pure val firstSentAtValues = Set(0, 1000000)
+pure val ledgerValues = Set({ firstSentAt: 0, keyUsedAt: 0, payments: 0 }, { firstSentAt: 1000000, keyUsedAt: 0, payments: 0 },
+  { firstSentAt: 1000000, keyUsedAt: 1000000, payments: 1 }, { firstSentAt: 1000000, keyUsedAt: 1000300, payments: 1 })
+pure val unsettledValues = Set(0, 1, 2)
+pure val writtenValues = Set(0, 9, 10, 500, 501)
+pure val markValues = Set(G::Pending, G::Confirmed, G::Waived, G::Reopened, G::Landed, G::Unclear, G::Expired)
 pure val chargedAtValues = Set(1000000)
 pure val confirmedAtValues = Set(1000000)
 pure val dueSinceValues = Set(1000000)
@@ -374,6 +456,6 @@ pure val saveValues = Set(saveBase, { ...saveBase, consentOpen: false }, { ...sa
   { ...saveBase, otherAccounts: 3 }, { ...saveBase, blockedAccount: true })
 pure val claimValues = Set(claimBase, { ...claimBase, confirmed: false }, { ...claimBase, now: 1000900 }, { ...claimBase, now: 999999 },
   { ...claimBase, commented: false }, { ...claimBase, askedInMode: false }, { ...claimBase, activeCard: false }, { ...claimBase, sameMode: false }, { ...claimBase, enabled: false },
-  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, claimedToday: 9800 },
+  { ...claimBase, allowed: false }, { ...claimBase, trusted: true }, { ...claimBase, charged: true }, { ...claimBase, firstSentAt: 917800 }, { ...claimBase, firstSentAt: 917801 }, { ...claimBase, claimedToday: 9800 },
   { ...claimBase, claimedToday: 9801 })
 ```
