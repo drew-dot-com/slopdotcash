@@ -10,9 +10,12 @@ CREATE TABLE card_repositories (
   updated_at TEXT NOT NULL
 ) STRICT;
 
+CREATE INDEX card_repositories_name ON card_repositories (lower(owner), lower(repo), updated_at);
+
 CREATE TABLE card_trusted (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
   github_id INTEGER NOT NULL CHECK (github_id > 0),
+  login TEXT NOT NULL CHECK (length(login) BETWEEN 1 AND 100),
   added_by INTEGER NOT NULL CHECK (added_by > 0),
   added_at TEXT NOT NULL,
   PRIMARY KEY (repository_id, github_id)
@@ -33,7 +36,7 @@ CREATE TABLE card_asks (
 ) STRICT;
 
 CREATE INDEX card_asks_author ON card_asks (author_id, state, asked_at);
-CREATE INDEX card_asks_unwritten ON card_asks (asked_at) WHERE comment_id IS NULL AND close_at IS NOT NULL AND state <> 'settled';
+CREATE INDEX card_asks_unwritten ON card_asks (mode, asked_at) WHERE comment_id IS NULL AND state <> 'settled';
 CREATE INDEX card_asks_open ON card_asks (state, close_at) WHERE state <> 'settled';
 
 CREATE TABLE card_holders (
@@ -81,6 +84,7 @@ CREATE TABLE card_charges (
   method_ref TEXT CHECK (method_ref IS NULL OR length(method_ref) BETWEEN 1 AND 255),
   refund_due_at TEXT,
   refund_failed_at TEXT,
+  inquired_at TEXT,
   PRIMARY KEY (repository_id, pull_number)
 ) STRICT;
 

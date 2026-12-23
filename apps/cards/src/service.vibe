@@ -10,7 +10,7 @@ import { compareRecords } from "./compare.vibe"
 import { returnsMoney } from "../gen/cards__charges.effect.vibe"
 import { CardSettings, type CardVars, cardSettings, misconfigured } from "./config.vibe"
 import { cardRoutes } from "./routes.vibe"
-import { detachWaiting } from "./saving.vibe"
+import { detachWaiting, releaseSettledLocks } from "./saving.vibe"
 
 export interface Env extends CardVars {
   readonly SLOP_DB: D1Database
@@ -46,6 +46,7 @@ export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>) {
         { name: "refund", run: () => whenPaid(refundCharges()) },
         { name: "record", run: () => noted() },
         { name: "charge", run: () => whenPaid(chargeRejections()) },
+        { name: "unlock", run: () => whenPaid(releaseSettledLocks()) },
         { name: "detach", run: () => whenPaid(detachWaiting(detachesPerRun)) },
       ],
       [compareCron]: [{ name: "compare", run: () => whenPaid(Effect.asVoid(compareRecords())) }],

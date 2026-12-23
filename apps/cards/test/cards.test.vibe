@@ -76,7 +76,7 @@ describe('spec/cards/charges.md, "Off is inert, record writes only a note, and a
     try world.run(chargeRun)
     assert.deepStrictEqual((try world.charges()).map(({ r, mode, state }) => [r, mode, state]), [[repo, "test", "paid"]])
     const payment = try fromNullishOr(world.stripe.payments[0])
-    assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment.id }, true), 200)
+    assert.strictEqual(try world.notice("charge.dispute.created", { payment_intent: payment.id, status: "needs_response" }, true), 200)
     assert.deepStrictEqual(try states(world), ["paid"])
   })
 
@@ -339,7 +339,7 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
     try rejected(world, 1, 11)
     try world.run(chargeRun)
     const payment = try fromNullishOr(world.stripe.payments[0])
-    payment.latest_charge = { ...payment.latest_charge, refunded: true }
+    payment.latest_charge = { id: "ch_1", disputed: false, refunded: true }
     world.stripe.refunds.push({ id: "re_by_hand", payment_intent: payment.id, status: "succeeded" })
     try world.mark(repo, 1, "waived")
     try world.run(chargeRun)
@@ -371,7 +371,7 @@ describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signa
     try world.run(chargeRun)
     const payment = try fromNullishOr(world.stripe.payments[0])
     const at = Math.floor(world.clock.now() / 1000)
-    const body = JSON.stringify({ id: "evt_x", type: "charge.dispute.created", livemode: true, data: { object: { payment_intent: payment.id } } })
+    const body = JSON.stringify({ id: "evt_x", type: "charge.dispute.created", livemode: true, data: { object: { payment_intent: payment.id, status: "needs_response" } } })
     assert.deepStrictEqual([
       try world.post(`${body} `, signature(webhookSecret, at, body)),
       try world.post(body, signature("whsec_other", at, body)),
@@ -390,7 +390,7 @@ describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signa
     try rejected(world, 1, 11)
     try world.run(chargeRun)
     const payment = try fromNullishOr(world.stripe.payments[0])
-    try world.notice("charge.dispute.created", { payment_intent: payment.id })
+    try world.notice("charge.dispute.created", { payment_intent: payment.id, status: "needs_response" })
     try world.ask(repo, 2, 11)
     try world.confirm(repo, 2, 11)
     try world.mark(repo, 1, "waived")
@@ -424,7 +424,7 @@ describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signa
     try rejected(world, 1, 11)
     world.stripe.fates.push("loseAnswer")
     try world.run(chargeRun)
-    try world.notice("charge.dispute.created", { payment_intent: (try fromNullishOr(world.stripe.payments[0])).id })
+    try world.notice("charge.dispute.created", { payment_intent: (try fromNullishOr(world.stripe.payments[0])).id, status: "needs_response" })
     assert.deepStrictEqual([try states(world), (try world.holder(11))?.state], [["disputed"], "blocked"])
   })
 })
@@ -449,8 +449,8 @@ describe('spec/cards/charges.md, "A person can remove their card at any time, an
     try world.run(chargeRun)
     world.clock.advance(2 * hour)
     const [kept] = world.stripe.payments
-    try world.notice("charge.dispute.created", { payment_intent: (try fromNullishOr(kept)).id })
-    if (kept !== undefined) kept.latest_charge = { ...kept.latest_charge, disputed: true }
+    try world.notice("charge.dispute.created", { payment_intent: (try fromNullishOr(kept)).id, status: "needs_response" })
+    if (kept !== undefined) kept.latest_charge = { id: "ch_1", refunded: false, disputed: true }
     try world.run(compareRun)
     assert.deepStrictEqual(world.alerts, [])
     if (kept !== undefined) try world.put("UPDATE card_charges SET state = 'paid' WHERE pull_number = 11")

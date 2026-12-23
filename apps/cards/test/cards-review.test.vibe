@@ -52,7 +52,7 @@ describe('spec/cards/charges.md, "Paused stops new cards and charges, and money 
     assert.strictEqual(try world.run(chargeRun), "ran")
     assert.deepStrictEqual(try states(world), ["refunded", "refunded", "paid"])
     assert.strictEqual(world.sends().length, sent)
-    try world.notice("charge.dispute.created", { payment_intent: (try paymentOf(world, 3)).id })
+    try world.notice("charge.dispute.created", { payment_intent: (try paymentOf(world, 3)).id, status: "needs_response" })
     assert.strictEqual((try world.holder(13))?.state, "blocked")
     assert.deepStrictEqual(try world.cards.remove({ githubId: 14 }), { status: "removed" })
     assert.strictEqual(try world.run(compareRun), "ran")
@@ -207,7 +207,7 @@ describe('spec/cards/charges.md, "A refund that fails or waits a day is told to 
     const world = cardWorld()
     try rejected(world, 1, 11)
     try world.run(chargeRun)
-    world.stripe.refundFates.set((try paymentOf(world, 1)).id, "failed")
+    world.stripe.refundFates.set((try paymentOf(world, 1)).id, "failedAtOnce")
     try world.mark(repo, 1, "waived")
     try world.run(chargeRun)
     try world.run(chargeRun)
@@ -254,7 +254,7 @@ describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and 
     try other.confirm(repo, 1, 11)
     try other.run(chargeRun)
     try other.saveCard(11, repo, 1, "newer")
-    try other.notice("charge.dispute.created", { payment_intent: (try paymentOf(other, 1)).id })
+    try other.notice("charge.dispute.created", { payment_intent: (try paymentOf(other, 1)).id, status: "needs_response" })
     try other.ask(repo, 2, 12)
     try other.saveCard(12, repo, 2, "stolen")
     assert.deepStrictEqual([try other.holder(12), (try other.cards.read({ githubId: 12 })).lastTry], [undefined, "refused"])
@@ -343,8 +343,8 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
   it.effect("a charge Stripe never took waits for the next fresh confirmation and is then made once", () => effect {
     const world = cardWorld()
     try rejected(world, 1, 11)
-    world.stripe.fates.push("loseRequest", "unavailable")
-    for (const wait of [0, 5, 5, 6]) {
+    world.stripe.fates.push("loseRequest")
+    for (const wait of [0, 16, 1]) {
       world.clock.advance(wait * minute)
       try world.run(chargeRun)
     }
@@ -354,13 +354,6 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
     assert.deepStrictEqual(try states(world), [])
     try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE pull_number = 1", new Date(world.clock.now()).toISOString())
     try world.run(chargeRun)
-    assert.deepStrictEqual([try states(world), world.stripe.payments.length], [["sending"], 0])
-    world.clock.advance(day)
-    try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE pull_number = 1", new Date(world.clock.now()).toISOString())
-    for (let runs = 0; runs < 3; runs++) {
-      try world.run(chargeRun)
-      world.clock.advance(5 * minute)
-    }
     assert.deepStrictEqual([try states(world), world.stripe.payments.length, new Set(world.sends().map((call) => call.key)).size], [["paid"], 1, 1])
   })
 
@@ -381,7 +374,7 @@ describe('spec/cards/charges.md, "A claimed charge is looked up at Stripe before
 
   it.effect("a claimed charge is not sent once its author is trusted or its repository leaves the list, and a replaced card is charged in its place", () => effect {
     const changes: ReadonlyArray<{ readonly change: (world: World) => void!!; readonly charged: boolean }> = [
-      { change: (world) => world.put("INSERT INTO card_trusted VALUES (?, 11, 500, 'a')", repo), charged: false },
+      { change: (world) => world.put("INSERT INTO card_trusted VALUES (?, 11, 'friend', 500, 'a')", repo), charged: false },
       { change: (world) => Effect.sync(() => world.redeploy({ CARD_PILOT_REPOSITORIES: "9002" })), charged: false },
       { change: (world) => Effect.asVoid(orDie(world.saveCard(11, repo, 1, "newer"))), charged: true },
     ]
@@ -448,7 +441,7 @@ describe('spec/cards/charges.md, "A person can remove their card at any time, an
     try world.cards.refund({ githubId: 12 })
     try world.cards.read({ githubId: 12 })
     try world.run(chargeRun)
-    try world.notice("charge.dispute.created", { payment_intent: (try paymentOf(world, 13)).id })
+    try world.notice("charge.dispute.created", { payment_intent: (try paymentOf(world, 13)).id, status: "needs_response" })
     try world.cards.remove({ githubId: 11 })
     world.clock.advance(day)
     try world.run(chargeRun)
