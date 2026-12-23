@@ -17,6 +17,11 @@ schema CommentPart {
   readonly comment: { readonly id: number; readonly body: string }
 }
 
+schema ReviewPart {
+  readonly pull_request: { readonly number: number }
+  readonly review: { readonly id: number; readonly body: string }
+}
+
 const pullActions: ReadonlySet<string> = new Set(["opened", "reopened", "ready_for_review", "synchronize", "closed"])
 const trustCommand = /(?:^|\r?\n)\s*\/slopbot\s+trust\s+@([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))(?=\s|$)/u
 
@@ -25,7 +30,7 @@ function part<A>(schema: Schema.Decoder<A>, value: unknown): A | undefined {
 }
 
 export function cardJobOf(event: string, deliveryId: string, payload: unknown, appUserId: string): CardJob | undefined {
-  if (event !== "pull_request" && event !== "issue_comment") return undefined
+  if (event !== "pull_request" && event !== "issue_comment" && event !== "pull_request_review") return undefined
   const common = part(Common, payload)
   if (common === undefined || String(common.sender.id) === appUserId) return undefined
   const base = {
@@ -42,6 +47,11 @@ export function cardJobOf(event: string, deliveryId: string, payload: unknown, a
     const found = part(PullPart, payload)
     if (found === undefined || !pullActions.has(common.action)) return undefined
     return cardJob({ ...base, task: "check", number: found.pull_request.number, reopened: common.action === "reopened" })
+  }
+  if (event === "pull_request_review") {
+    const review = part(ReviewPart, payload)
+    if (review === undefined || common.action !== "submitted" || !waiveCommand.test(review.review.body)) return undefined
+    return cardJob({ ...base, task: "waive", number: review.pull_request.number })
   }
   const found = part(CommentPart, payload)
   if (found === undefined || common.action !== "created" || !found.issue.pull_request) return undefined

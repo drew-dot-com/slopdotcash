@@ -224,7 +224,7 @@ export interface CloseRecord {
   readonly closedById: number | null
   readonly closedAt: string
   readonly dueAt: string | null
-  readonly mark: "pending" | "landed" | "expired"
+  readonly mark: "pending" | "landed" | "unclear" | "expired"
 }
 
 export effect function recordClose(record: CloseRecord) {
@@ -255,8 +255,9 @@ export effect function confirmRejection(pull: PullKey, closedAt: string, dueAt: 
 }
 
 export effect function lookAgain(pull: PullKey, dueAt: string, nextAt: string) {
-  try (try D1).run(sql`UPDATE card_rejections SET due_at = ${nextAt}
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET due_at = ${nextAt}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable} AND due_at = ${dueAt}`)
+  return changes === 1
 }
 
 export effect function endRejection(pull: PullKey, mark: "reopened" | "landed" | "unclear" | "expired") {

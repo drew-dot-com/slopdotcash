@@ -138,6 +138,8 @@ export schema CardJob {
   readonly reopened?: boolean
   readonly commentId?: number
   readonly login?: string
+  readonly dueAt?: string
+  readonly heldUntil?: string
 }
 
 const DeliveredJob = Schema.Union([ReviewJob, AppealJob, AppealCommandJob, AppealDueJob, MaintainerHoldJob, ReadyLabelJob, SubmissionFeeJob, ValueJob, PointsDisputeJob, DirectPushJob])

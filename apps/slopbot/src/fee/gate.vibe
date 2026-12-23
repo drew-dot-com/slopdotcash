@@ -59,8 +59,7 @@ schema FeeCommentRead { readonly id: number; readonly body: string | null; reado
 schema FeeCommentWritten { readonly id: number }
 
 const feeCommentPage = Schema.Array(FeeCommentRead)
-const pageSize = 100
-const pageLimit = 100
+const feeCommentHistory: CommentHistory = { pageSize: 100, pageLimit: 100 }
 const noRates: ReadonlyArray<SlopRate> = []
 const termsInstant = "2026-01-01T00:00:00.000Z"
 
@@ -121,7 +120,13 @@ effect function feeFacts(ask: FeeAsk, mode: FeeMode) {
   return { mode, contractPublished: true, feeSetting, settingSince: secondsOf(since), openedAt: secondsOf(opened), exemption: ask.exemption, mayAsk: ask.mayAsk } satisfies FeeFacts
 }
 
-export type CommentTarget = Pick<FeeTarget, "pull" | "appUser">
+export interface CommentHistory {
+  readonly pageSize: number
+  readonly pageLimit: number
+  readonly limitBytes?: number
+}
+
+export type CommentTarget = Pick<FeeTarget, "pull" | "appUser"> & { readonly history?: CommentHistory }
 
 function ownsMarker(body: string | null, marker: string) {
   return body !== null && (body === marker || body.startsWith(`${marker}\n`))
@@ -129,9 +134,10 @@ function ownsMarker(body: string | null, marker: string) {
 
 export effect function findMarkedComment(target: CommentTarget, marker: string) {
   const github = try GitHub
+  const { pageSize, pageLimit, limitBytes } = target.history ?? feeCommentHistory
   let found: number | undefined
   for (let page = 1; page <= pageLimit; page++) {
-    const read = try github.json(`/repositories/${target.pull.repositoryId}/issues/${target.pull.number}/comments?per_page=${pageSize}&page=${page}`, feeCommentPage)
+    const read = try github.json(`/repositories/${target.pull.repositoryId}/issues/${target.pull.number}/comments?per_page=${pageSize}&page=${page}`, feeCommentPage, limitBytes === undefined ? undefined : { limitBytes })
     if (read.length > pageSize) throw new FeeCommentFailed({ status: 200, write: "comment history" })
     for (const comment of read) {
       if (!Number.isSafeInteger(comment.id) || comment.id <= 0) throw new FeeCommentFailed({ status: 200, write: "comment identity" })
@@ -142,6 +148,7 @@ export effect function findMarkedComment(target: CommentTarget, marker: string) 
     }
     if (read.length < pageSize) return found
   }
+  if (target.history !== undefined && found !== undefined) return found
   throw new FeeCommentFailed({ status: 200, write: "comment history" })
 }
 

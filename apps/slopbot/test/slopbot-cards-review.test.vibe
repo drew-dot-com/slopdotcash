@@ -59,7 +59,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try wait(3 * day)
     hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
     try same(try ticks(), ["card:waiting"])
-    try wait(hour)
+    try wait(6 * hour)
     try same(try ticks(), ["card:confirmed"])
   }))
 
@@ -70,7 +70,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), ["card:confirmed"])
     try charge(repo, number, id)
     hub.comment(repo, number, "liv", "/slopbot waive")
-    try wait(hour)
+    try wait(6 * hour)
     try same([try ticks(), try ticks()], [["card:charged"], []])
     hub.comment(repo, number, "mona", "/slopbot waive")
     try turnOffCards(actor, { repository: repo.path, repositoryId: repo.repositoryId })
@@ -88,7 +88,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try wait(3 * day)
     try ticks()
     try charge(repo, number, id)
-    try wait(hour)
+    try wait(6 * hour)
     hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
     try same([try ticks(), try ticks()], [["card:charged"], []])
     try wait(hour)
@@ -96,7 +96,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same([try ticks(), try ticks()], [["card:pull-absent"], []])
     try wait(hour)
     const looks: string[] = []
-    for (let step = 3; step < 7 * 24; step++) {
+    for (let step = 8; step < 7 * 24; step++) {
       looks.push(...(try ticks()))
       try wait(hour)
     }
@@ -230,7 +230,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { world } = try CardWorld
     const at = new Date(world.clock.now()).toISOString()
     const plans: string[] = []
-    for (const statement of dueStatements({ mode: "CardLive", at, claimedBefore: at, undecidedSince: at })) {
+    for (const statement of dueStatements({ mode: "CardLive", at, claimedBefore: at, undecidedSince: at, strandedSince: at })) {
       const inlined = statement.params.reduce<string>((text, value) => text.replace("?", typeof value === "string" ? `'${value}'` : String(value)), statement.text)
       plans.push(...(try explained(inlined)))
     }

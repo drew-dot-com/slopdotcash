@@ -113,7 +113,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), [])
   }))
 
-  it.effect(`A maintainer's close gives one notice, and is confirmed after three days, refreshed hourly and left alone once charged (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+  it.effect(`A maintainer's close gives one notice, and is confirmed after three days, refreshed six hours later and left alone once charged (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
     const { repo, id, number } = try rejected("rejects", "rita")
     const closedAt = "2027-01-"
     const [stored] = try read(`SELECT author_id, closed_by_id, outcome, confirmed_at FROM card_rejections WHERE repository_id = ${repo.repositoryId}`)
@@ -131,10 +131,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), [])
     const confirmedAt = (try read(`SELECT confirmed_at FROM card_rejections WHERE repository_id = ${repo.repositoryId}`))[0]?.confirmed_at
     try same(typeof confirmedAt === "string" && confirmedAt.startsWith(closedAt), true)
-    try wait(hour)
+    try wait(6 * hour)
     try same(try ticks(), ["card:confirmed"])
     try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${id}, 200, 'live', 'pi_1', 'paid', '2027-01-15T00:00:00.000Z', '2027-01-15T00:00:00.000Z')`)
-    try wait(hour)
+    try wait(6 * hour)
     try same([try ticks(), try outcome(repo, number), try ticks()], [["card:charged"], "confirmed", []])
     try same((try onGithub(repo, number)).comments.filter((body) => body.includes("slopbot:card-notice")).length, 1)
     try setState(repo, number, "mona", "open")
@@ -221,7 +221,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try outcome(repo, number), "expired")
   }))
 
-  it.effect(`A missing answer about the closer never confirms, waits hourly and is dropped after 30 days (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+  it.effect(`A missing answer about the closer never confirms, waits and is dropped after 30 days (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
     const { repo, number } = try carded("unknown", "uma")
     try setState(repo, number, "mona", "closed")
     const { world } = try CardWorld
@@ -233,7 +233,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), ["card:waiting"])
     try same(try ticks(), [])
     try same((try onGithub(repo, number)).comments.some((body) => body.includes("card-notice")), false)
-    try wait(27 * day)
+    try wait(26 * day)
     world.hub.fail("/collaborators/mona/permission", 500, 1)
     try same(try ticks(), ["card:unclear"])
     try same(try outcome(repo, number), "unclear")
@@ -247,7 +247,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const delayed = try ticks()
     try same([delayed, try outcome(repo, number)], [["card:waiting"], "pending"])
     world.hub.permission(repo, "mona", "none")
-    try wait(hour)
+    try wait(6 * hour)
     try same(try ticks(), ["card:unclear"])
   }))
 

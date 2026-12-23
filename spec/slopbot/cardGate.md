@@ -12,8 +12,8 @@ Slopbot owns GitHub: it asks, labels, closes, and records who rejected what in
 `card_repositories`, `card_trusted`, `card_asks` and `card_rejections`. The
 card service is a separate Worker that alone holds the payment key and writes
 `card_holders` and `card_charges`. They meet only in those tables. Slopbot
-never charges, and the card service charges only a rejection confirmed under an
-hour ago whose ask carries a comment.
+never charges, and the card service charges only a rejection confirmed under
+fifteen minutes ago whose ask carries a comment.
 
 Operator decision, 23 December 2026: Slopbot's advisory review runs once a
 contributor's card is saved, inside the limits every review has.
@@ -205,26 +205,38 @@ pure def lawOnlyAnAuthorizedOpenPullIsReviewed(ask: AskView, view: ReviewFacts):
 
 ### A close counts as a rejection only when someone with write access closed carded work that did not land
 
-The closer is the account GitHub names, by permanent ID. Slopbot itself, any
-other bot, a GitHub App acting for a person, the author, and an account without
-write access reject nothing. A person's close needs its event in the timeline,
-the latest close and within a minute of the time on the pull request; without
-one the closer is unknown. An author who has meanwhile become trusted or a
-member, or had another pull request merged here, owes nothing. A
+The closer is the account GitHub names, by permanent ID. When a base branch is
+deleted GitHub closes every pull request into it in the deleter's name, so a
+close within a minute of its base branch's deletion rejects nothing. Slopbot
+itself, any other bot, a GitHub App acting for a person, the author, and an
+account without write access reject nothing. A person's close needs its event
+in the timeline, the latest close and within a minute of the time on the pull
+request; without one the closer is unknown. An author who has meanwhile become
+trusted or a member, or had another pull request merged here, owes nothing. A
 close more than 30 days after the ask is too late to charge and is recorded as
 expired.
 
 Work that reached the repository another way is recorded as landed: its last
 commit is already in the base or default branch, a commit closed the pull
 request, a commit in this repository names it on any branch, or the base or
-default branch holds a commit since it was opened with the same first line as
-its title or one of its commits and the same author, by account, email or name,
-as writer or co-author. A commit in a fork proves nothing. A list too long to
-read whole leaves it unknown. A rewritten version that names nobody cannot be
-seen, so the notice asks the maintainer to waive it.
+default branch holds a commit since it was opened that GitHub links to the
+author's account, or that credits the author's own GitHub noreply address as
+co-author. A commit credited by an email or name alone counts only when it also
+has the first line of the pull request's title, as it was at the close, or of
+one of its commits. When GitHub links a commit to another account its writer's
+name and email count for nothing, and only its co-author lines are read. A
+commit in a fork proves nothing, and a reference that does not say which
+repository it is in leaves the answer unknown. A rewritten version that names
+nobody cannot be seen, so the notice asks the maintainer to waive it.
+
+The closer and the author's standing are read first, and whether the work landed
+only when both could still charge. A list too long to read whole, over a
+thousand entries or 8 MiB a page, is recorded as unclear at once and never
+charged. A rate limit is no answer: the check stops, the installation is paused
+as for any job, and the check runs again later.
 
 When GitHub cannot name the closer, their access or whether the work landed,
-the rejection is kept pending with no closer and read again every hour. Slopbot
+the rejection is kept pending with no closer and read again later. Slopbot
 closes nothing whose card is saved, so a carded pull request closed by Slopbot
 is an interrupted reopen, and is reopened. The
 notice is one comment naming the day of the charge, at least three days after
@@ -232,15 +244,15 @@ the comment. A pull request nobody saved a card for owes nothing.
 
 ```quint
 type Closer = CloserUnknown | CloserSlopbot | CloserBot | CloserAuthor | CloserMaintainer | CloserOther
-type CloserFacts = { id: int, appId: int, authorId: int, bot: bool, viaApp: bool, access: Fact }
-type CloseFacts = { merged: bool, closer: Closer, landed: Fact, closedAt: int }
-type ClosedStep = LeaveClosed | ReopenCarded | ReopenFree | SettleOnly | RecordLate | RecordLanded | HoldUnidentified | GiveNotice
-  | KeepClosed
+type CloserFacts = { id: int, appId: int, authorId: int, bot: bool, viaApp: bool, baseDeleted: bool, access: Fact }
+type CloseFacts = { merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int }
+type ClosedStep = LeaveClosed | ReopenCarded | ReopenFree | SettleOnly | RecordLate | RecordLanded | RecordUnclear
+  | HoldUnidentified | GiveNotice | KeepClosed
 pure def closerOf(who: CloserFacts): Closer =
   if (who.id <= 0) CloserUnknown
   else if (who.id == who.appId) CloserSlopbot
   else if (who.id == who.authorId) CloserAuthor
-  else if (who.bot or who.viaApp) CloserBot
+  else if (who.bot or who.viaApp or who.baseDeleted) CloserBot
   else if (who.access == FactYes) CloserMaintainer
   else if (who.access == FactNo) CloserOther
   else CloserUnknown
@@ -265,48 +277,67 @@ pure def closedStep(ask: AskView, closed: CloseFacts, facts: AskFacts): ClosedSt
   else if (closed.closer != CloserUnknown and not(rejects(closed.closer))) SettleOnly
   else if (closed.closedAt >= ask.askedAt + undecidedSeconds) RecordLate
   else if (closed.landed == FactYes) RecordLanded
+  else if (closed.tooLong) RecordUnclear
   else if (closed.closer == CloserUnknown or closed.landed == FactUnknown) HoldUnidentified
   else GiveNotice
+pure def readsLanding(closer: Closer, authorized: bool, waived: bool, standing: Standing): bool =
+  rejects(closer) and authorized and not(waived) and standing != Excused
 pure def lawOnlyAMaintainersCloseGivesNotice(ask: AskView, closed: CloseFacts, facts: AskFacts): bool =
   closedStep(ask, closed, facts) == GiveNotice implies
-    (closed.closer == CloserMaintainer and not(closed.merged) and closed.landed == FactNo and facts.authorized and not(facts.waived)
-      and facts.standing != Excused and ask.state == Carded and closed.closedAt < ask.askedAt + undecidedSeconds)
+    (closed.closer == CloserMaintainer and not(closed.merged) and closed.landed == FactNo and not(closed.tooLong) and facts.authorized
+      and not(facts.waived) and facts.standing != Excused and ask.state == Carded and closed.closedAt < ask.askedAt + undecidedSeconds)
 pure def lawNoCardOwesNothing(ask: AskView, closed: CloseFacts, facts: AskFacts): bool =
   ask.state != Carded implies
-    not(Set(GiveNotice, HoldUnidentified, RecordLate, RecordLanded).contains(closedStep(ask, closed, facts)))
+    not(Set(GiveNotice, HoldUnidentified, RecordLate, RecordLanded, RecordUnclear).contains(closedStep(ask, closed, facts)))
 pure def lawAMaintainersCloseIsNotReopened(ask: AskView, closed: CloseFacts, facts: AskFacts): bool =
   closedStep(ask, closed, facts) == ReopenCarded implies (closed.closer == CloserSlopbot and facts.authorized and not(facts.waived))
 pure def lawMissingAccessIsNotAMaintainer(who: CloserFacts): bool = who.access != FactYes implies closerOf(who) != CloserMaintainer
 pure def lawAnAppNeverRejects(who: CloserFacts): bool = (who.bot or who.viaApp) implies closerOf(who) != CloserMaintainer
+pure def lawADeletedBaseBranchNeverRejects(who: CloserFacts): bool = who.baseDeleted implies closerOf(who) != CloserMaintainer
 ```
 
 ### A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it
 
-Once the notice ends Slopbot reads GitHub again and confirms only when the pull
-request is still closed at the same time, unmerged and not landed, its author's
-account is the same and still new here, the closer still has write access, the
-repository still uses the gate and no comment on the pull request waives it. A
-`/slopbot waive` found among the comments, from an account with write access,
-counts even when its webhook was lost; comments that cannot all be read hold
-the rejection. An author who became trusted or a member, or had another pull
+Once the notice ends Slopbot reads GitHub again and confirms only when the
+pull request is still closed at the same time, unmerged and not landed, its
+author's account is the same and still new here, the closer still has write
+access, the repository still uses the gate and no comment or review on the
+pull request waives it. A `/slopbot waive` found in a comment or a review's
+text, from an account with write access, counts even when its webhook was
+lost; comments or reviews that cannot be read hold the rejection. A list too
+long to read whole ends it unclear. An incomplete search for earlier merges is
+no answer. An author who became trusted or a member, or had another pull
 request merged here, ends it unclear, and trusting an account ends its
-uncharged rejections at once. The confirmation is refreshed every hour until the card service
-has recorded a charge. A missing answer waits for the next hour. Thirty days
-after the close an unanswered rejection ends unclear, and one that was
-confirmed but never charged ends expired. A pull request that was reopened ends
-the notice, and closing it again starts a new one, unless that close comes 30
-days or more after the ask, which ends expired. Once a notice no longer
-applies its comment is rewritten so it names no charge date. A repository that lost
-Slopbot or turned the gate off, and an author whose account is gone, end
-unclear. Reads use the permanent repository ID, so a rename changes nothing. A
-later merge marks it landed, even after a charge.
+uncharged rejections at once. A confirmation is good for fifteen minutes, so a
+reopen whose webhook was lost is charged only in that time. Until the card
+service has recorded a charge, a confirmed rejection, like one with a missing
+answer, is read again every six hours for two days and then once a day. A
+confirmed one whose author has no working card is left alone, since nothing
+can charge it. Thirty days after the close an unanswered rejection ends
+unclear, and one that was confirmed but never charged ends expired.
+
+Queueing a check moves its next look an hour on, so a read that always fails
+is tried once an hour, not on every run, and the check proves by that time
+that it still holds the turn. An uncharged rejection that no check could
+finish within a day of the thirty is ended by the five-minute run itself. A
+pull request that was reopened ends the notice, and closing it again starts a
+new one, unless that close comes 30 days or more after the ask, which ends
+expired. Once a notice no longer applies its comment is rewritten so it names
+no charge date. A repository that lost Slopbot or turned the gate off, and an
+author whose account is gone, end unclear. Reads use the permanent repository
+ID, so a rename changes nothing. A later merge marks it landed, even after a
+charge.
 
 ```quint
 type Rejection = { askedAt: int, noticed: bool, closedAt: int, noticeEnds: int, confirmed: bool }
 type RecheckFacts = { readable: bool, authorized: bool, sameAuthor: bool, standing: Standing, waived: Fact, open: bool,
-  merged: bool, closer: Closer, landed: Fact, closedAt: int, now: int }
+  merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, now: int }
 type RecheckStep = LookAgain | RestartNotice | EndReopened | EndLanded | EndWaived | EndUnclear | EndExpired
   | ConfirmRejection
+pure val confirmationSeconds = 900
+pure val soonSeconds = 172800
+pure val soonLookSeconds = 21600
+pure val strandedSeconds = 2678400
 pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   val over = seen.now >= rejection.closedAt + undecidedSeconds
   if (not(seen.readable)) (if (over) EndUnclear else LookAgain)
@@ -316,6 +347,7 @@ pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   else if (seen.open) EndReopened
   else if (seen.closer != CloserUnknown and not(rejects(seen.closer))) EndUnclear
   else if (seen.landed == FactYes) EndLanded
+  else if (seen.tooLong) EndUnclear
   else if (seen.closedAt >= rejection.askedAt + undecidedSeconds) EndExpired
   else if (over) (if (rejection.confirmed) EndExpired else EndUnclear)
   else if (seen.closer == CloserUnknown or seen.landed == FactUnknown) LookAgain
@@ -323,6 +355,16 @@ pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   else if (seen.now < rejection.noticeEnds or seen.standing == StandingUnknown or seen.waived == FactUnknown) LookAgain
   else ConfirmRejection
 pure def noticeEnd(now: int): int = now + noticeSeconds
+pure def nextRecheck(closedAt: int, noticed: bool, now: int): int =
+  val from = if (noticed) closedAt + noticeSeconds else closedAt
+  val waited = if (now > from) now - from else 0
+  val apart = if (waited < soonSeconds) soonLookSeconds else daySeconds
+  from + (waited / apart + 1) * apart
+pure def lawTheNextLookIsLaterAndWithinADay(rejection: Rejection, now: int): bool =
+  val look = nextRecheck(rejection.closedAt, rejection.noticed, now)
+  now >= rejection.closedAt + noticeSeconds implies (look > now and look <= now + daySeconds)
+pure def lawAListTooLongNeverConfirms(rejection: Rejection, seen: RecheckFacts): bool =
+  seen.tooLong implies recheckStep(rejection, seen) != ConfirmRejection
 pure def lawConfirmsOnlyACertainRejection(rejection: Rejection, seen: RecheckFacts): bool =
   recheckStep(rejection, seen) == ConfirmRejection implies
     (seen.readable and seen.authorized and seen.sameAuthor and not(seen.open) and not(seen.merged) and seen.closer == CloserMaintainer
@@ -338,15 +380,17 @@ pure def lawAReopenedPullIsNeverConfirmed(rejection: Rejection, seen: RecheckFac
 
 ### Waive and trust work only for someone with write access
 
-`/slopbot waive` on a pull request ends its charge for good, whether it is
-still open, in its notice or already charged, and takes back an ask that
-stands. The card service refunds a waived charge, so a waive needs only write
-access: it still works after the gate was turned off, the repository went
-private or it registered a Slop project, wherever the gate was ever on. `/slopbot trust @login` adds
-that account, by permanent ID, to this repository's trusted list and takes back
-its standing asks here, only while the gate runs. The sender is the signed webhook's sender, checked
-against GitHub's own answer about their permission. Anyone else's command does
-nothing, and an unanswered permission read is tried again.
+`/slopbot waive`, in a comment or in the text of a submitted review, ends a
+pull request's charge for good, whether it is still open, in its notice or
+already charged, and takes back an ask that stands. The card service refunds a
+waived charge, so a waive needs only write access: it still works after the
+gate was turned off, the repository went private or it registered a Slop
+project, wherever the gate was ever on. `/slopbot trust @login` adds that
+account, by permanent ID, to this repository's trusted list and takes back its
+standing asks here, only while the gate runs. The sender is the signed
+webhook's sender, checked against GitHub's own answer about their permission.
+Anyone else's command does nothing, and an unanswered permission read is tried
+again.
 
 ```quint
 type CommandStep = RunCommand | IgnoreCommand | RetryCommand
@@ -367,14 +411,14 @@ pure def lawAWaivedRejectionStays(mark: RejectionMark): bool =
 ### A charged rejection is read for a lost waive once a day for a week
 
 The delivery of a `/slopbot waive` comment can be lost after the card service
-recorded its charge. For seven days after the charge row was made, Slopbot reads
-the pull request's comments again: within an hour of the charge, then daily, and a
-last time when the seven days end. A waive from an account with write access marks
-the rejection waived, and the card service refunds what was paid. A pull
-request, comments or a permission that cannot be read is tried again an hour
-later. The gate being
-off, or the repository private, does not stop these reads. In the off and record
-modes there are none.
+recorded its charge. For seven days after the charge row was made, Slopbot
+reads the pull request's comments and reviews again: at the rejection's next
+look, within a day of the charge, then daily, and a last time when the seven
+days end. A waive from an account with write access marks the rejection
+waived, and the card service refunds what was paid. A pull request, comments
+or a permission that cannot be read is tried again an hour later. The gate
+being off, or the repository private, does not stop these reads. In the off
+and record modes there are none.
 
 ```quint
 pure val waiveLookSeconds = 604800
@@ -398,7 +442,7 @@ pure val viewValues = Set(viewBase, { ...viewBase, mode: CardOff }, { ...viewBas
   { ...viewBase, authorized: false }, { ...viewBase, holder: false }, { ...viewBase, sameAuthor: false }, { ...viewBase, open: false },
   { ...viewBase, draft: true })
 pure val chargedAtValues = Set(1000000)
-pure val nowValues = Set(1000000, 1003600, 1086400, 1600000, 1604799, 1604800, 1700000)
+pure val nowValues = Set(1000000, 1003600, 1086400, 1459200, 1600000, 1604799, 1604800, 1700000)
 pure val foundValues = Set(FactYes, FactNo, FactUnknown)
 pure val repoBase: CardRepository = { registered: false, depositGate: false, installed: true, publicRepo: true,
   ownerRestricted: false }
@@ -420,22 +464,23 @@ pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { .
   { ...askFactsBase, holder: true, undecided: 4 }, { ...askFactsBase, holder: true, undecided: 5 }, { ...askFactsBase, undecided: 5 },
   { ...askFactsBase, waived: true }, { ...askFactsBase, now: 1086400 }, { ...askFactsBase, reopenedByAuthor: true },
   { ...askFactsBase, openedAt: 1000 }, { ...askFactsBase, openedAt: 1000, now: 1086400 }, { ...askFactsBase, holder: true, now: 3592000 })
-pure val closerFactsBase: CloserFacts = { id: 7, appId: 1, authorId: 2, bot: false, viaApp: false, access: FactYes }
-pure val closeBase: CloseFacts = { merged: false, closer: CloserMaintainer, landed: FactNo, closedAt: 1200000 }
+pure val closerFactsBase: CloserFacts = { id: 7, appId: 1, authorId: 2, bot: false, viaApp: false, baseDeleted: false, access: FactYes }
+pure val closeBase: CloseFacts = { merged: false, closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000 }
 pure val whoValues = Set(closerFactsBase, { ...closerFactsBase, id: 0 }, { ...closerFactsBase, id: 1 }, { ...closerFactsBase, id: 2 },
-  { ...closerFactsBase, bot: true }, { ...closerFactsBase, viaApp: true }, { ...closerFactsBase, access: FactNo }, { ...closerFactsBase, access: FactUnknown })
+  { ...closerFactsBase, bot: true }, { ...closerFactsBase, viaApp: true }, { ...closerFactsBase, baseDeleted: true }, { ...closerFactsBase, access: FactNo }, { ...closerFactsBase, access: FactUnknown })
 pure val closedValues = Set(closeBase, { ...closeBase, merged: true }, { ...closeBase, closer: CloserUnknown },
   { ...closeBase, closer: CloserSlopbot }, { ...closeBase, closer: CloserBot }, { ...closeBase, closer: CloserAuthor },
   { ...closeBase, closer: CloserOther }, { ...closeBase, landed: FactYes }, { ...closeBase, landed: FactUnknown },
+  { ...closeBase, landed: FactUnknown, tooLong: true }, { ...closeBase, closer: CloserUnknown, landed: FactUnknown, tooLong: true },
   { ...closeBase, closedAt: 3592000 })
 pure val recheckBase: RecheckFacts = { readable: true, authorized: true, sameAuthor: true, standing: Newcomer,
   waived: FactNo, open: false, merged: false,
-  closer: CloserMaintainer, landed: FactNo, closedAt: 1200000, now: 1459200 }
+  closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, now: 1459200 }
 pure val seenValues = Set(recheckBase, { ...recheckBase, readable: false }, { ...recheckBase, authorized: false },
   { ...recheckBase, sameAuthor: false }, { ...recheckBase, standing: Excused }, { ...recheckBase, standing: StandingUnknown },
   { ...recheckBase, waived: FactYes }, { ...recheckBase, waived: FactUnknown }, { ...recheckBase, open: true }, { ...recheckBase, merged: true },
   { ...recheckBase, closer: CloserUnknown }, { ...recheckBase, closer: CloserBot }, { ...recheckBase, landed: FactYes },
-  { ...recheckBase, landed: FactUnknown }, { ...recheckBase, closedAt: 1300000 }, { ...recheckBase, closedAt: 3592000, now: 3600000 }, { ...recheckBase, now: 1459199 },
+  { ...recheckBase, landed: FactUnknown }, { ...recheckBase, waived: FactUnknown, tooLong: true }, { ...recheckBase, closedAt: 1300000 }, { ...recheckBase, closedAt: 3592000, now: 3600000 }, { ...recheckBase, now: 1459199 },
   { ...recheckBase, now: 3792000 }, { ...recheckBase, readable: false, now: 3792000 })
 pure val rejectionValues = Set({ askedAt: 1000000, noticed: true, closedAt: 1200000, noticeEnds: 1459200, confirmed: false },
   { askedAt: 1000000, noticed: false, closedAt: 1200000, noticeEnds: 1203600, confirmed: false },

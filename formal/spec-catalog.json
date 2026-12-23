@@ -40754,7 +40754,7 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "afd6d576dd0b9d17b82f6b088e62b0d33815e7801ea00e154efa91ad01df94a2",
+      "sha256": "166c6368d41fbdcd535da23cc7446159c52d69bf327d2967b283f72c58765f73",
       "module": "slopbot__cardGate",
       "stories": [
         {
@@ -40844,22 +40844,31 @@
             "rejects",
             "closedForCard",
             "closedStep",
+            "readsLanding",
             "lawOnlyAMaintainersCloseGivesNotice",
             "lawNoCardOwesNothing",
             "lawAMaintainersCloseIsNotReopened",
             "lawMissingAccessIsNotAMaintainer",
-            "lawAnAppNeverRejects"
+            "lawAnAppNeverRejects",
+            "lawADeletedBaseBranchNeverRejects"
           ]
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 283,
+          "line": 299,
           "definitions": [
             "Rejection",
             "RecheckFacts",
             "RecheckStep",
+            "confirmationSeconds",
+            "soonSeconds",
+            "soonLookSeconds",
+            "strandedSeconds",
             "recheckStep",
             "noticeEnd",
+            "nextRecheck",
+            "lawTheNextLookIsLaterAndWithinADay",
+            "lawAListTooLongNeverConfirms",
             "lawConfirmsOnlyACertainRejection",
             "lawAMissingAnswerNeverConfirms",
             "lawAReopenedPullIsNeverConfirmed"
@@ -40867,7 +40876,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 339,
+          "line": 381,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -40881,7 +40890,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
-          "line": 367,
+          "line": 411,
           "definitions": [
             "waiveLookSeconds",
             "lastWaiveLook",
@@ -40893,7 +40902,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 393,
+          "line": 437,
           "definitions": [
             "viewBase",
             "viewValues",
