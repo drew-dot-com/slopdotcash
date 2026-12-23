@@ -128,7 +128,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
   it.effect(`Someone trusted, given write access or merged during the notice is not charged (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
     const { hub } = (try CardWorld).world
     const trusted = try rejected("nowtrusted", "tia")
-    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, trusted.id, true)
+    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, { id: trusted.id, login: "friend" }, true)
     try same(try outcome(trusted.repo, trusted.number), "unclear")
     const member = try rejected("nowmember", "mel")
     hub.member(member.repo, "mel")

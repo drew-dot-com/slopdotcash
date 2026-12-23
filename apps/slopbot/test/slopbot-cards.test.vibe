@@ -25,7 +25,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     hub.user("writer")
     hub.permission(repo, "writer", "write")
     const trusted = try newUser("trudy")
-    try setTrusted(actor, { repository: repo.path, repositoryId: repo.repositoryId }, trusted, true)
+    try setTrusted(actor, { repository: repo.path, repositoryId: repo.repositoryId }, { id: trusted, login: "friend" }, true)
     try newUser("merle")
     const earlier = try newPull(repo, "merle", "Earlier work")
     hub.merge(repo, earlier)

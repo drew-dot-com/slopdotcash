@@ -21,13 +21,13 @@ export function cardGateMode(value: string | undefined, repositories: string | u
   return Layer.succeed(CardGateMode, { mode: cardModeOf(value), repositories: repositoriesOf(repositories ?? "") })
 }
 
-export effect function servesRepository(repositoryId: number) {
+export effect function servesRepository(repositoryId: number, mode?: CardMode) {
   const set = Option.getOrUndefined(try Effect.serviceOption(CardGateMode))
-  return set?.repositories !== undefined && repositoryServed(set.mode, set.repositories.length, set.repositories.includes(repositoryId))
+  return set?.repositories !== undefined && repositoryServed(mode ?? set.mode, set.repositories.length, set.repositories.includes(repositoryId))
 }
 
 export effect function currentCardMode() {
   const set = Option.getOrUndefined(try Effect.serviceOption(CardGateMode))
   const off: CardMode = "CardOff"
-  return set?.mode ?? off
+  return set?.repositories === undefined ? off : set.mode
 }

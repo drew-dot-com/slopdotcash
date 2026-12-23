@@ -249,6 +249,9 @@ export effect function rejected(name: string, author: string) {
 export effect function inWorld<A, E, R>(program: A!E!R) {
   const { services, world } = try CardWorld
   world.hub.installEverywhere()
+  world.mode = "CardLive"
+  world.pilot = []
+  world.permission = "write"
   provide services {
     try write("DELETE FROM card_asks")
     try write("DELETE FROM card_rejections")

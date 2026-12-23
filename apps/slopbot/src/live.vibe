@@ -3,6 +3,7 @@ import type { Fetcher } from "@repo/platform/bindings"
 import { area } from "@repo/platform/worker"
 import { SlopbotAudienceLive } from "./audience/port.vibe"
 import { cardErrands } from "./cards/jobsRoute.vibe"
+import { cardOperatorRoutes } from "./cards/operator.vibe"
 import { cardRoutes } from "./cards/site.vibe"
 import { api } from "./client/index.vibe"
 import { SubmissionFeeItemsLive } from "./fee/items.vibe"
@@ -33,6 +34,6 @@ export function repositoryAccessReader(fetcher: Fetcher | undefined) {
 export const slopbot = area({
   name: "slopbot",
   api,
-  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes, marketplaceRoutes, humanCheckRoutes, cardRoutes),
+  routes: Layer.mergeAll(assessmentRoutes, summaryRoutes, importRoutes, valueQueueRoutes, dlqRoutes, marketplaceRoutes, humanCheckRoutes, cardRoutes, cardOperatorRoutes),
   provides: Layer.mergeAll(ReportingReadinessLive, SlopbotAudienceLive, SubmissionFeeItemsLive),
 })

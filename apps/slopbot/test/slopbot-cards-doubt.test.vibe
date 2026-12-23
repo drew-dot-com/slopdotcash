@@ -87,7 +87,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(looks, [0, 6, 12, 18, 24, 30, 36, 42, 48, 72, 96])
   }))
 
-  it.effect(`A confirmed rejection nobody charges is looked at as seldom, and not at all without a working card (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
+  it.effect(`A confirmed rejection nobody charges is looked at as seldom, and ends without a working card (spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
     const { id } = try rejected("uncharged", "ulla")
     try wait(3 * day)
     try same(try ticks(), ["card:confirmed"])
@@ -97,9 +97,10 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), ["card:confirmed"])
     try write(`UPDATE card_holders SET state = 'failed' WHERE github_id = ${id}`)
     try wait(2 * day)
-    try same(try ticks(), [])
+    try same(try ticks(), ["card:expired"])
     try write(`UPDATE card_holders SET state = 'active' WHERE github_id = ${id}`)
-    try same(try ticks(), ["card:confirmed"])
+    try wait(day)
+    try same(try ticks(), [])
   }))
 
   it.effect(`Whether the work landed is not read for a closer or an author who already settles it (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {

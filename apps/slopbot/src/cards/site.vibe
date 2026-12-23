@@ -1,9 +1,9 @@
 // spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service"; spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
-import { isoNow } from "@repo/platform/clock"
+import { isoNow, nowSeconds } from "@repo/platform/clock"
 import { GitHub } from "@repo/platform/github"
-import { type Actor, handle, handleRaw, requestBytes } from "@repo/platform/http"
+import { type Actor, Refused, handle, handleRaw, requestBytes } from "@repo/platform/http"
 import { termsVersion } from "../../gen/cards__charges.effect.vibe"
-import { type HolderState, cardHeld, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
+import { type HolderState, cardHeld, setupAdmitted, setupWindowSeconds, siteCards } from "../../gen/slopbot__cardPages.effect.vibe"
 import { type CardMode, rejectionCents } from "../../gen/slopbot__cardGate.effect.vibe"
 import {
   type CardStartBody,
@@ -34,7 +34,9 @@ const modes = { off: "CardOff", record: "CardRecord", test: "CardTest", live: "C
 const holders = { active: "HolderActive", failed: "HolderFailed", blocked: "HolderBlocked", removed: "HolderRemoved" } satisfies Readonly<Record<"active" | "failed" | "blocked" | "removed", HolderState>>
 const loginPattern = /^@?([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))$/u
 const returnable = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/u
-const readableLogins = 20
+const trackedMembers = 10_000
+const setupReads = new Map<number, ReadonlyArray<number>>()
+const hidingCodes: ReadonlySet<string> = new Set(["forbidden", "installation_missing", "installation_suspended"])
 
 const notOn = { on: false } as const
 
@@ -111,27 +113,27 @@ effect function refunded(actor: Actor) {
   return try client.refund({ githubId })
 }
 
+function notYours() {
+  return refused(404, "repository_not_found", "You have no public repository with that name that you can write to.")
+}
+
 effect function repositoryRequest(repository: string) {
   const [owner = "", repo = ""] = repository.split("/")
   if (parseRepoQuery(repository, 1) === undefined) throw refused(400, "invalid_repository", "Enter the repository as owner/name.")
   const found = absentOn404((try GitHub).json(`/repos/${owner}/${repo}`, NamedRepository)) catch effect () => { throw refused(503, "github_unavailable", "GitHub did not answer. Try again.") }
-  if (found !== undefined) return { repository: found.full_name, repositoryId: found.id }
+  if (found !== undefined) return { repository: found.full_name, repositoryId: found.id, shown: true }
   const known = try cardRepositoryNamed(owner, repo)
-  if (known === undefined) throw refused(404, "repository_not_found", "GitHub has no public repository with that name.")
-  return { repository, repositoryId: known }
+  if (known === undefined) throw notYours()
+  return { repository, repositoryId: known, shown: false }
 }
 
-effect function loginOf(githubId: number) {
-  const account = (try GitHub).json(`/user/${githubId}`, NamedAccount) catch () => undefined
-  return account?.login ?? null
-}
-
-effect function peopleOf(repositoryId: number) {
-  const people = try trustedPeople(repositoryId)
-  const unnamed = people.filter((person) => person.login === null).slice(0, readableLogins)
-  const logins = try Effect.forEach(unnamed, (person) => loginOf(person.githubId), { concurrency: 5 })
-  const read = new Map(unnamed.map((person, index) => [person.githubId, logins[index] ?? null]))
-  return people.map((person) => ({ ...person, login: person.login ?? read.get(person.githubId) ?? null }))
+effect function admitSetup(actor: Actor) {
+  const member = Number(actor.githubId)
+  const now = try nowSeconds()
+  const recent = (setupReads.get(member) ?? []).filter((at) => at > now - setupWindowSeconds)
+  if (!setupAdmitted(recent.length)) throw refused(429, "too_many_requests", "Too many tries. Wait a few minutes.")
+  if (setupReads.size >= trackedMembers) setupReads.clear()
+  setupReads.set(member, [...recent, now])
 }
 
 interface Shown {
@@ -144,16 +146,20 @@ interface Shown {
 }
 
 effect function repositoryView(shown: Shown) {
-  const [trusted, pulls] = try.all [peopleOf(shown.repositoryId), setupPulls(shown.repositoryId)]
+  const [trusted, pulls] = try.all [trustedPeople(shown.repositoryId), setupPulls(shown.repositoryId)]
   return { on: true, ...shown, trusted, pulls } as const
 }
 
 effect function maintained(actor: Actor, repository: string) {
   const { saved } = try acting(actor)
+  try admitSetup(actor)
   const named = try repositoryRequest(repository)
   const target = parseRepoQuery(named.repository, named.repositoryId)
   if (target === undefined) throw refused(400, "invalid_repository", "Enter the repository as owner/name.")
-  const { canonical, installationId } = try verifiedAccess(actor, target)
+  const { canonical, installationId } = verifiedAccess(actor, target) catch effect (error) => {
+    if (error instanceof Refused && (error.code === "forbidden" || !named.shown && hidingCodes.has(error.code))) throw notYours()
+    throw error
+  }
   return { testMode: saved.mode !== "live", canonical, installationId, request: { repository: canonical.path, repositoryId: canonical.repositoryId } }
 }
 
@@ -190,7 +196,7 @@ effect function trustedBy(actor: Actor, repository: string, typed: string) {
   if (account === undefined || account.type !== "User") throw refused(404, "login_not_found", "GitHub has no person with that login.")
   const { repositoryId } = held.canonical
   const notices = (try noticesOf(repositoryId, account.id)).map((notice) => notice.pull_number)
-  try setTrusted(actor, held.request, account.id, true)
+  try setTrusted(actor, held.request, account, true)
   for (const number of notices) try waiveRejection({ repositoryId, number }, account.id)
   const waived = try errand(actor, held, "waive", notices)
   const checked = try errand(actor, held, "check", try standingAsksOf(repositoryId, account.id))
@@ -199,7 +205,7 @@ effect function trustedBy(actor: Actor, repository: string, typed: string) {
 
 effect function untrustedBy(actor: Actor, repository: string, githubId: number) {
   const held = try maintained(actor, repository)
-  try setTrusted(actor, held.request, githubId, false)
+  try setTrusted(actor, held.request, { id: githubId, login: "" }, false)
   return try settled(held, true)
 }
 

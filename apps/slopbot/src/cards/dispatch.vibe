@@ -4,7 +4,7 @@ import { D1, type Statement, rows, sql } from "@repo/platform/d1"
 import { type CardMode, claimSeconds, gateRuns, recheckSeconds, strandedSeconds, undecidedLimit, undecidedSeconds, waiveLookSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { cardJob, send } from "../jobs/job.vibe"
 import { currentCardMode } from "./mode.vibe"
-import { lookAgain, madeBy } from "./store.vibe"
+import { askMode, lookAgain } from "./store.vibe"
 
 const dispatchBatch = 20
 
@@ -41,20 +41,19 @@ function endings({ at, undecidedSince, strandedSince }: Due) {
   ]
 }
 
-function dueAsks(where: Statement) {
+function dueAsks(mode: CardMode, where: Statement) {
   return sql`SELECT a.repository_id, a.pull_number, r.installation_id, r.owner, r.repo, a.state, NULL AS due_at
     FROM card_asks a CROSS JOIN card_repositories r ON r.repository_id = a.repository_id
-    WHERE a.state <> 'settled' AND a.close_at IS NOT NULL AND ${reachable} AND ${where} ORDER BY random() LIMIT ${dispatchBatch}`
+    WHERE a.state <> 'settled' AND a.mode = ${askMode(mode)} AND ${reachable} AND ${where} ORDER BY random() LIMIT ${dispatchBatch}`
 }
 
 function looks({ mode, at, claimedBefore, undecidedSince }: Due) {
-  const made = madeBy(mode)
+  const made = mode === "CardRecord" ? 0 : 1
   const holder = sql`EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = a.author_id AND h.state = 'active' AND h.test_mode = ${mode === "CardLive" ? 0 : 1})`
   const rejections = sql`SELECT j.repository_id, j.pull_number, r.installation_id, r.owner, r.repo, 'rejected' AS state, j.due_at
     FROM card_rejections j CROSS JOIN card_repositories r ON r.repository_id = j.repository_id
     CROSS JOIN card_asks a ON a.repository_id = j.repository_id AND a.pull_number = j.pull_number
-    WHERE j.outcome IN ('pending', 'confirmed') AND j.due_at <= ${at} AND (a.close_at IS NOT NULL) = ${made}
-      AND (j.outcome = 'pending' OR ${made} = 0 OR ${holder})
+    WHERE j.outcome IN ('pending', 'confirmed') AND j.due_at <= ${at} AND a.mode = ${askMode(mode)}
       AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = j.repository_id AND c.pull_number = j.pull_number)
     ORDER BY random() LIMIT ${dispatchBatch}`
   if (made === 0) return [rejections]
@@ -68,10 +67,11 @@ function looks({ mode, at, claimedBefore, undecidedSince }: Due) {
   return [
     rejections,
     charged,
-    dueAsks(sql`a.comment_id IS NULL AND a.asked_at <= ${claimedBefore}`),
-    dueAsks(sql`a.state = 'asked' AND a.comment_id IS NOT NULL AND (a.close_at <= ${at} OR ${holder})`),
-    dueAsks(sql`a.state = 'closed' AND a.comment_id IS NOT NULL AND r.enabled = 1 AND a.close_at <= ${at} AND ${holder}
-      AND (SELECT COUNT(*) FROM card_asks u WHERE u.author_id = a.author_id AND u.state IN ('asked', 'carded') AND u.close_at IS NOT NULL AND u.asked_at > ${undecidedSince}) < ${undecidedLimit}`),
+    dueAsks(mode, sql`a.comment_id IS NULL AND a.asked_at <= ${claimedBefore}`),
+    dueAsks(mode, sql`a.state = 'carded' AND a.comment_id IS NOT NULL AND a.asked_at > ${undecidedSince} AND NOT ${holder}`),
+    dueAsks(mode, sql`a.state = 'asked' AND a.comment_id IS NOT NULL AND (a.close_at <= ${at} OR ${holder})`),
+    dueAsks(mode, sql`a.state = 'closed' AND a.comment_id IS NOT NULL AND r.enabled = 1 AND a.close_at <= ${at} AND ${holder}
+      AND (SELECT COUNT(*) FROM card_asks u WHERE u.author_id = a.author_id AND u.state IN ('asked', 'carded') AND u.mode = ${askMode(mode)} AND u.asked_at > ${undecidedSince}) < ${undecidedLimit}`),
   ]
 }
 

@@ -5,7 +5,7 @@ import { type EnableOutcome, enableOutcome } from "../../gen/slopbot__cardGate.e
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
 import { cardRepositoryFacts } from "./gate.vibe"
 import { servesRepository } from "./mode.vibe"
-import { cardRepository, disableRepository, enableRepository, trustAccount, trustedAccounts, untrustAccount } from "./store.vibe"
+import { type CardAuthor, cardRepository, disableRepository, enableRepository, trustAccount, trustedAccounts, untrustAccount } from "./store.vibe"
 
 export interface CardRepositoryRequest {
   readonly repository: string
@@ -57,10 +57,11 @@ export effect function turnOffCards(actor: Actor, request: CardRepositoryRequest
   return try settingsOf(canonical.repositoryId)
 }
 
-export effect function setTrusted(actor: Actor, request: CardRepositoryRequest, githubId: number, trusted: boolean) {
+export effect function setTrusted(actor: Actor, request: CardRepositoryRequest, account: CardAuthor, trusted: boolean) {
+  const githubId = account.id
   const { canonical } = try maintained(actor, request)
   if (!Number.isSafeInteger(githubId) || githubId <= 0) throw refused(400, "invalid_request", "A GitHub account ID is required")
-  if (trusted) try trustAccount(canonical.repositoryId, githubId, Number(actor.githubId), try isoNow())
+  if (trusted) try trustAccount(canonical.repositoryId, account, Number(actor.githubId), try isoNow())
   else try untrustAccount(canonical.repositoryId, githubId)
   return try settingsOf(canonical.repositoryId)
 }
