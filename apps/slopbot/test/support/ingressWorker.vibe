@@ -131,7 +131,7 @@ const delays = HttpRouter.add("POST", "/test/queue-delays", answered(effect { re
 const callerFixture = Layer.succeed(Caller, { current: () => effect { throw new Unauthenticated() } })
 
 function services(env: Env) {
-  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(env.SUBMISSION_FEE_MODE), cardGateMode(env.CARD_MODE))
+  return Layer.mergeAll(d1(env.SLOPBOT_DB), webCrypto, queueOver(env.SLOPBOT_QUEUE), webhookSettings(env), Layer.provideMerge(RunEvidenceLive, Layer.merge(d1(env.SLOPBOT_DB), portsOver(env.TEST_REGISTRY))), callerFixture, submissionFeeMode(env.SUBMISSION_FEE_MODE), cardGateMode(env.CARD_MODE, undefined))
 }
 
 function recorded(queue: string) {

@@ -12,15 +12,22 @@ Slopbot owns GitHub: it asks, labels, closes, and records who rejected what in
 `card_repositories`, `card_trusted`, `card_asks` and `card_rejections`. The
 card service is a separate Worker that alone holds the payment key and writes
 `card_holders` and `card_charges`. They meet only in those tables. Slopbot
-never charges, and the card service charges only a rejection confirmed under an
-hour ago whose ask carries a comment.
+never charges, and the card service charges only a rejection confirmed under
+15 minutes ago whose ask carries a comment and was made in its own mode.
 
-`CARD_MODE` is `off`, `record`, `test` or `live`, and any other value is off.
+`CARD_MODE` is `off`, `record`, `test`, `live` or `paused`, and any other value is off.
 When it is off Slopbot reads and writes none of these tables and queues no
 card job. In record mode it notes what it would ask and what it would confirm,
 and writes nothing to GitHub. An ask belongs to the mode that made it: a
 recorded ask has no close time and no comment, and only record mode acts on
-it; only test and live act on an ask that was really made.
+it; only test and live act on an ask that was really made. Each ask's row names its
+mode.
+
+`paused` is the emergency stop. Slopbot then asks for nothing, closes nothing,
+saves nothing and confirms nothing. Waive and trust still work as they do live,
+and a merge is still recorded, so whatever was charged can go back. A close
+without a merge that arrives meanwhile is not read again later, so it costs
+nothing.
 
 ## Story: Ask a new contributor to save a card, and record what a maintainer decided
 
@@ -31,7 +38,10 @@ it; only test and live act on an ask that was really made.
 
 ### The gate runs only on an enabled public repository with no Slop project
 
-Turning the gate on needs write access to the repository. The repository must
+Turning the gate on needs write access to the repository, and a repository the
+[card service](../cards/charges.md) serves: in test mode, and in live mode while
+`CARD_PILOT_REPOSITORIES` is set, only the ones it names, and none while cards
+are off or paused. The repository must
 be public, covered by an active installation that includes this repository,
 owned by an unrestricted account, and neither registered as a Slop project under its permanent ID or
 path nor enrolled for the gate-only deposit. Each job reads these again, so a
@@ -43,24 +53,32 @@ covered by an installation that stays on others. Turning the gate off ends
 every notice that has not been charged.
 
 ```quint
-type CardMode = CardOff | CardRecord | CardTest | CardLive
+type CardMode = CardOff | CardRecord | CardTest | CardLive | CardPaused
 type Fact = FactYes | FactNo | FactUnknown
 type CardRepository = { registered: bool, depositGate: bool, installed: bool, publicRepo: bool,
   ownerRestricted: bool }
-type EnableOutcome = Enabled | NoWriteAccess | AccessUnread | HasProject | NotEligible
+type EnableOutcome = Enabled | NoWriteAccess | AccessUnread | NotOffered | HasProject | NotEligible
+pure def gateRuns(mode: CardMode): bool = mode != CardOff and mode != CardPaused
+pure def commandMode(mode: CardMode): CardMode = if (mode == CardPaused) CardLive else mode
+pure def repositoryServed(mode: CardMode, listed: int, named: bool): bool =
+  if (not(gateRuns(mode))) false
+  else if (mode == CardTest or listed > 0) named
+  else true
 pure def cardEligible(repo: CardRepository): bool =
   not(repo.registered) and not(repo.depositGate) and repo.installed and repo.publicRepo and not(repo.ownerRestricted)
 pure def cardAuthorized(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
-  mode != CardOff and turnedOn and cardEligible(repo)
-pure def enableOutcome(access: Fact, repo: CardRepository): EnableOutcome =
+  gateRuns(mode) and turnedOn and cardEligible(repo)
+pure def enableOutcome(access: Fact, offered: bool, repo: CardRepository): EnableOutcome =
   if (access == FactUnknown) AccessUnread
   else if (access == FactNo) NoWriteAccess
+  else if (not(offered)) NotOffered
   else if (repo.registered or repo.depositGate) HasProject
   else if (not(cardEligible(repo))) NotEligible
   else Enabled
 pure def lawOffAuthorizesNothing(turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardOff, turnedOn, repo))
-pure def lawEnablingNeedsWriteAccess(access: Fact, repo: CardRepository): bool =
-  enableOutcome(access, repo) == Enabled implies (access == FactYes and cardEligible(repo))
+pure def lawPausedAuthorizesNothing(turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardPaused, turnedOn, repo))
+pure def lawEnablingNeedsWriteAccess(access: Fact, offered: bool, repo: CardRepository): bool =
+  enableOutcome(access, offered, repo) == Enabled implies (access == FactYes and offered and cardEligible(repo))
 pure def lawAProjectNeverUsesCards(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
   repo.registered implies not(cardAuthorized(mode, turnedOn, repo))
 pure def lawAPrivateRepositoryNeverUsesCards(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
@@ -107,10 +125,10 @@ pure def standingOf(author: AuthorFacts): Standing =
   else if (author.insider == FactUnknown or author.mergedBefore == FactUnknown) StandingUnknown
   else Newcomer
 pure def belongsTo(mode: CardMode, ask: AskView): bool =
-  mode != CardOff and ask.made == (mode != CardRecord)
+  gateRuns(mode) and ask.made == (mode != CardRecord)
 pure def stillUndecided(ask: AskView, now: int): bool = now < ask.askedAt + undecidedSeconds
 pure def asksFor(facts: AskFacts): bool =
-  facts.mode != CardOff and facts.authorized and not(facts.draft) and not(facts.waived) and facts.standing == Newcomer
+  gateRuns(facts.mode) and facts.authorized and not(facts.draft) and not(facts.waived) and facts.standing == Newcomer
     and facts.enabledSince > 0 and facts.openedAt > facts.enabledSince
 pure def firstStep(facts: AskFacts): OpenStep =
   if (not(asksFor(facts))) LeaveOpen
@@ -143,7 +161,7 @@ its author was excused or a maintainer waived it.
 ```quint
 pure def olderThanGate(facts: AskFacts): bool = facts.openedAt <= facts.enabledSince
 pure def openStep(ask: AskView, facts: AskFacts): OpenStep =
-  if (facts.mode == CardOff) LeaveOpen
+  if (not(gateRuns(facts.mode))) LeaveOpen
   else if (ask.state == NoAsk) firstStep(facts)
   else if (not(belongsTo(facts.mode, ask)) or ask.state == Carded) LeaveOpen
   else if (ask.state == Settled) resumeStep(ask, facts)
@@ -154,7 +172,7 @@ pure def openStep(ask: AskView, facts: AskFacts): OpenStep =
 pure def lawOnlyANewcomerIsAsked(ask: AskView, facts: AskFacts): bool =
   Set(RecordAsk, AskForCard, NoteSavedCard, RefuseOverLimit, AskAgain).contains(openStep(ask, facts)) implies
     (facts.authorized and facts.standing == Newcomer and not(facts.draft) and not(facts.waived) and facts.openedAt > facts.enabledSince)
-pure def lawOffChangesNothing(ask: AskView, facts: AskFacts): bool = facts.mode == CardOff implies openStep(ask, facts) == LeaveOpen
+pure def lawOffChangesNothing(ask: AskView, facts: AskFacts): bool = not(gateRuns(facts.mode)) implies openStep(ask, facts) == LeaveOpen
 pure def lawRecordWritesNothingToGithub(ask: AskView, facts: AskFacts): bool =
   (facts.mode == CardRecord and not(ask.made)) implies Set(LeaveOpen, RecordAsk, MarkCarded, TakeAskBack, CloseWithoutCard).contains(openStep(ask, facts))
 pure def lawTheSixthIsRefused(ask: AskView, facts: AskFacts): bool =
@@ -347,7 +365,7 @@ pure val askValues = Set(askBase, { ...askBase, state: NoAsk, made: false, asked
   { ...askBase, state: Carded, made: false, closeAt: 0 }, { ...askBase, state: Settled, made: false, closeAt: 0 })
 pure val askFactsBase: AskFacts = { mode: CardLive, authorized: true, enabledSince: 1000, openedAt: 999000, draft: false,
   standing: Newcomer, holder: false, undecided: 0, waived: false, reopenedByAuthor: false, now: 1000600 }
-pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { ...askFactsBase, mode: CardRecord },
+pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { ...askFactsBase, mode: CardPaused }, { ...askFactsBase, mode: CardRecord },
   { ...askFactsBase, mode: CardTest, holder: true }, { ...askFactsBase, authorized: false }, { ...askFactsBase, draft: true },
   { ...askFactsBase, standing: Excused }, { ...askFactsBase, standing: StandingUnknown }, { ...askFactsBase, holder: true },
   { ...askFactsBase, holder: true, undecided: 4 }, { ...askFactsBase, holder: true, undecided: 5 }, { ...askFactsBase, undecided: 5 },

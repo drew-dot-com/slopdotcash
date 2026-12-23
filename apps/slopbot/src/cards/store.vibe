@@ -177,11 +177,15 @@ export interface AskClaim {
   readonly undecidedSince: string
 }
 
+function askMode(mode: CardMode) {
+  return mode === "CardRecord" ? "record" : mode === "CardTest" ? "test" : "live"
+}
+
 export effect function claimAsk(claim: AskClaim) {
   const { pull, author } = claim
   const overLimit = claim.state === "closed" ? 1 : 0
-  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state)
-    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}
+  const changes = try (try D1).run(sql`INSERT INTO card_asks (repository_id, pull_number, author_id, author_login, asked_at, close_at, comment_id, state, mode)
+    SELECT ${pull.repositoryId}, ${pull.number}, ${author.id}, ${author.login}, ${claim.at}, ${claim.closeAt}, NULL, ${claim.state}, ${askMode(claim.mode)}
     WHERE ${overLimit} = 1 OR ${undecidedCount(pull, author.id, claim.mode, claim.undecidedSince)} < ${undecidedLimit}
     ON CONFLICT(repository_id, pull_number) DO NOTHING`)
   return changes === 1

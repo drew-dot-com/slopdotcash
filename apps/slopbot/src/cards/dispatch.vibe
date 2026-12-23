@@ -1,7 +1,7 @@
 // spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"
 import { isoAt } from "@repo/platform/clock"
 import { D1, type Statement, rows, sql } from "@repo/platform/d1"
-import { type CardMode, claimSeconds, recheckSeconds, undecidedLimit, undecidedSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type CardMode, claimSeconds, gateRuns, recheckSeconds, undecidedLimit, undecidedSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
 import { cardJob, send } from "../jobs/job.vibe"
 import { currentCardMode } from "./mode.vibe"
 import { madeBy } from "./store.vibe"
@@ -70,7 +70,7 @@ effect function queued(row: typeof DueRow.Type, at: string) {
 
 export effect function dispatchCardChecks() {
   const mode = try currentCardMode()
-  if (mode === "CardOff") return 0
+  if (!gateRuns(mode)) return 0
   const millis = try Clock.currentTimeMillis
   const at = try isoAt(millis)
   const [undecidedSince, claimedBefore, nextLook] = try.all [isoAt(millis - undecidedSeconds * 1000), isoAt(millis - claimSeconds * 1000), isoAt(millis + recheckSeconds * 1000)]

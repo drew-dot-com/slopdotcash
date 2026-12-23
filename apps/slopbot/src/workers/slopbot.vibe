@@ -66,6 +66,7 @@ export interface Env extends PublisherEnv, WebhookVars, ActivationVars, Provider
   readonly SLOP_NOTIFY: Fetcher
   readonly SUBMISSION_FEE_MODE?: string
   readonly CARD_MODE?: string
+  readonly CARD_PILOT_REPOSITORIES?: string
   readonly OPERATOR_FEED_TOKEN?: string
   readonly SLOPBOT_READS?: R2Bucket
 }
@@ -79,7 +80,7 @@ const jobSettings = Layer.effect(JobSettings, effect {
 })
 
 function services(env: Env) {
-  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), cardGateMode(env.CARD_MODE), humanChecksSettings(env), humanChecksRpc(env.HUMAN_CHECKS_RPC_URL), valueQueueAccess(env.OPERATOR_FEED_TOKEN), githubReads(env.SLOPBOT_READS))
+  const base = Layer.mergeAll(appServices(env), rolesFrom(env), webhookSettings(env), closureActivation(env), inferenceConfig(env), jobQueue(env.SLOPBOT_QUEUE), submissionFeeMode(env.SUBMISSION_FEE_MODE), cardGateMode(env.CARD_MODE, env.CARD_PILOT_REPOSITORIES), humanChecksSettings(env), humanChecksRpc(env.HUMAN_CHECKS_RPC_URL), valueQueueAccess(env.OPERATOR_FEED_TOKEN), githubReads(env.SLOPBOT_READS))
   const providers = Layer.provide(routeProviders(env), Layer.merge(outbound, webCrypto))
   const notices = Layer.provideMerge(Layer.merge(noticePorts, contributorAudience), base)
   const enforcement = Layer.provideMerge(EnforcementRowsLive, notices)

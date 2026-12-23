@@ -15,6 +15,7 @@ import {
   cardCloseSeconds,
   claimSeconds,
   closedStep,
+  commandMode,
   commandStep,
   mayConfirm,
   noticeEnd,
@@ -429,17 +430,24 @@ effect function settledClaim(session: Session, ask: typeof AskRow.Type | undefin
   return try askRow(session.pull)
 }
 
+effect function mergedPull(session: Session, ask: typeof AskRow.Type | undefined, rejection: typeof RejectionRow.Type | undefined) {
+  try landedByMerge(session.pull)
+  if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
+  if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
+  return "card:merged"
+}
+
+effect function checkedWhilePaused(job: CardJob, repository: typeof CardRepositoryRow.Type) {
+  const [ask, rejection, session] = try.all [askRow(job), rejectionRow(job), sessionOf(job, "CardPaused", repository)]
+  return session?.read.merged === true ? try mergedPull(session, ask, rejection) : "card:paused"
+}
+
 effect function checked(job: CardJob, mode: CardMode, repository: typeof CardRepositoryRow.Type) {
   const [stored, rejection, session] = try.all [askRow(job), rejectionRow(job), sessionOf(job, mode, repository)]
   if (session === undefined) return try unreadable(job, askViewOf(stored), mode, rejection)
   if (stored !== undefined && !belongsTo(mode, askViewOf(stored))) return "card:other-mode"
   const ask = try settledClaim(session, stored)
-  if (session.read.merged) {
-    try landedByMerge(session.pull)
-    if (rejection !== undefined && rejection.outcome !== "waived" && rejection.outcome !== "landed") try endNotice(session, rejection, "landed")
-    if (ask !== undefined) try moveAsk(session.pull, ask.state, "settled")
-    return "card:merged"
-  }
+  if (session.read.merged) return try mergedPull(session, ask, rejection)
   if (rejection !== undefined && rejection.charged === 0 && mayConfirm(marks[rejection.outcome])) {
     const outcome = try recheck(session, rejection, askViewOf(stored).askedAt)
     if (outcome !== "card:reopened") return outcome
@@ -499,5 +507,6 @@ export effect function handleCard(job: CardJob) {
   if (mode === "CardOff") return "card:off"
   const repository = try cardRepository(job.repositoryId)
   if (repository === undefined) return "card:not-enabled"
-  return job.task === "check" ? try checked(job, mode, repository) : try commanded(job, mode, repository)
+  if (job.task !== "check") return try commanded(job, commandMode(mode), repository)
+  return mode === "CardPaused" ? try checkedWhilePaused(job, repository) : try checked(job, mode, repository)
 }

@@ -4,6 +4,7 @@ import type { Actor } from "@repo/platform/http"
 import { type EnableOutcome, enableOutcome } from "../../gen/slopbot__cardGate.effect.vibe"
 import { parseRepoQuery, refused, verifiedAccess } from "../marketplace/routes.vibe"
 import { cardRepositoryFacts } from "./gate.vibe"
+import { servesRepository } from "./mode.vibe"
 import { cardRepository, disableRepository, enableRepository, trustAccount, trustedAccounts, untrustAccount } from "./store.vibe"
 
 export interface CardRepositoryRequest {
@@ -30,6 +31,7 @@ effect function settingsOf(repositoryId: number) {
 const refusals: Partial<Readonly<Record<EnableOutcome, readonly [number, string, string]>>> = {
   AccessUnread: [503, "github_unavailable", "Repository access could not be verified"],
   NoWriteAccess: [403, "forbidden", "Maintainer write or admin access is required"],
+  NotOffered: [409, "cards_not_offered", "Slop does not offer cards on this repository yet"],
   HasProject: [409, "registered_project", "A repository with a Slop project or the submission deposit cannot ask for cards"],
   NotEligible: [403, "not_eligible", "The repository must be public, unrestricted and have Slopbot installed"],
 }
@@ -43,7 +45,7 @@ export effect function turnOnCards(actor: Actor, request: CardRepositoryRequest)
   const { canonical, installationId, repository } = try maintained(actor, request)
   const { owner, repo, repositoryId } = canonical
   const facts = try cardRepositoryFacts({ installationId, repositoryId, owner, repo, number: 0 }, repository.owner.id, repository.private)
-  const refusal = refusals[enableOutcome("FactYes", facts)]
+  const refusal = refusals[enableOutcome("FactYes", try servesRepository(repositoryId), facts)]
   if (refusal !== undefined) throw refused(...refusal)
   try enableRepository({ repositoryId, installationId, owner, repo, by: Number(actor.githubId) }, try isoNow())
   return try settingsOf(repositoryId)

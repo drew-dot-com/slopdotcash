@@ -1,16 +1,29 @@
 // spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
-import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
+import { type CardMode, repositoryServed } from "../../gen/slopbot__cardGate.effect.vibe"
 
 export service CardGateMode {
   readonly mode: CardMode
+  readonly repositories: ReadonlyArray<number> | undefined
 }
+
+const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "CardLive"], ["paused", "CardPaused"], ["test", "CardTest"], ["record", "CardRecord"]])
 
 export function cardModeOf(value: string | undefined): CardMode {
-  return value === "live" ? "CardLive" : value === "test" ? "CardTest" : value === "record" ? "CardRecord" : "CardOff"
+  return modes.get(value) ?? "CardOff"
 }
 
-export function cardGateMode(value: string | undefined) {
-  return Layer.succeed(CardGateMode, { mode: cardModeOf(value) })
+function repositoriesOf(text: string) {
+  const ids = text.split(",").filter((part) => part.trim() !== "").map(Number)
+  return ids.every((id) => Number.isSafeInteger(id) && id > 0) ? ids : undefined
+}
+
+export function cardGateMode(value: string | undefined, repositories: string | undefined) {
+  return Layer.succeed(CardGateMode, { mode: cardModeOf(value), repositories: repositoriesOf(repositories ?? "") })
+}
+
+export effect function servesRepository(repositoryId: number) {
+  const set = Option.getOrUndefined(try Effect.serviceOption(CardGateMode))
+  return set?.repositories !== undefined && repositoryServed(set.mode, set.repositories.length, set.repositories.includes(repositoryId))
 }
 
 export effect function currentCardMode() {

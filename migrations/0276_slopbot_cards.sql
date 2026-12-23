@@ -27,6 +27,7 @@ CREATE TABLE card_asks (
   close_at TEXT,
   comment_id INTEGER CHECK (comment_id IS NULL OR comment_id > 0),
   state TEXT NOT NULL CHECK (state IN ('asked', 'carded', 'closed', 'settled')),
+  mode TEXT NOT NULL CHECK (mode IN ('record', 'test', 'live')),
   PRIMARY KEY (repository_id, pull_number),
   CHECK (close_at IS NOT NULL OR comment_id IS NULL)
 ) STRICT;
@@ -47,7 +48,7 @@ CREATE TABLE card_holders (
   CHECK (state <> 'active' OR (method_ref IS NOT NULL AND fingerprint IS NOT NULL))
 ) STRICT;
 
-CREATE INDEX card_holders_fingerprint ON card_holders (fingerprint) WHERE fingerprint IS NOT NULL;
+CREATE INDEX card_holders_ended ON card_holders (state, github_id) WHERE state <> 'active' AND method_ref IS NOT NULL;
 
 CREATE TABLE card_rejections (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
@@ -64,6 +65,8 @@ CREATE TABLE card_rejections (
 ) STRICT;
 
 CREATE INDEX card_rejections_due ON card_rejections (due_at) WHERE outcome IN ('pending', 'confirmed');
+CREATE INDEX card_rejections_confirmed ON card_rejections (confirmed_at) WHERE outcome = 'confirmed';
+CREATE INDEX card_rejections_author ON card_rejections (author_id) WHERE outcome IN ('pending', 'confirmed');
 
 CREATE TABLE card_charges (
   repository_id INTEGER NOT NULL CHECK (repository_id > 0),
@@ -75,6 +78,9 @@ CREATE TABLE card_charges (
   state TEXT NOT NULL CHECK (state IN ('recorded', 'sending', 'paid', 'failed', 'refunded', 'disputed')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
+  method_ref TEXT CHECK (method_ref IS NULL OR length(method_ref) BETWEEN 1 AND 255),
+  refund_due_at TEXT,
+  refund_failed_at TEXT,
   PRIMARY KEY (repository_id, pull_number)
 ) STRICT;
 
