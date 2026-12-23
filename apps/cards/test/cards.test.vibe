@@ -134,7 +134,7 @@ describe('spec/cards/charges.md, "Consent is written before Stripe is asked, and
   })
 })
 
-describe('spec/cards/charges.md, "A card is saved from Stripe\'s own record, and backs at most three GitHub accounts"', () => {
+describe(`spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"`, () => {
   it.effect("a fourth account on one card is refused and its card detached, even after one of the three removed it", () => effect {
     const world = cardWorld()
     for (const person of [11, 12, 13, 14]) {
@@ -366,7 +366,7 @@ describe('spec/cards/charges.md, "Waived and landed work is refunded whatever th
   })
 })
 
-describe('spec/cards/charges.md, "Stripe\'s notices count only with a valid signature over the exact bytes received"', () => {
+describe(`spec/cards/charges.md, "Stripe's notices count only with a valid signature over the exact bytes received"`, () => {
   it.effect("a changed byte, another secret, an old time, a future time and a missing header are refused", () => effect {
     const world = cardWorld()
     try rejected(world, 1, 11)
