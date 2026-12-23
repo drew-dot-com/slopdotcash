@@ -165,7 +165,7 @@ function adminText(admin: AdminNotice): string {
       letter.what(`${day} (UTC), in ${mode} mode`),
       `${letter.counted}: ${count}.`,
       letter.next,
-      "To stop new cards and charges, set CARD_MODE to paused in Slopbot and the card service and release. Refunds go on.",
+      "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.",
       "",
     ].join("\n")
   }

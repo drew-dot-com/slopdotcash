@@ -419,7 +419,7 @@ layer(Started, { excludeTestServices: true, timeout: "300 seconds" })((it) => {
     const answers = [try told("refunds-waiting"), try told("refund-failed"), try told("page-limit"), try told("daily-limit")]
     const mails = blogMail.messages().slice(before)
     const letters = mails.map((mail) => ({ subject: mail.headers.subject, lines: textOf(mail.raw).split("\r\n") })).filter((_, index) => index % 2 === 0)
-    try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[0], letter.lines[1]]), letters.every((letter) => letter.lines[3] === "To stop new cards and charges, set CARD_MODE to paused in Slopbot and the card service and release. Refunds go on.")], [
+    try Effect.try(() => assert.deepStrictEqual([answers, letters.map((letter) => [letter.subject, letter.lines[0], letter.lines[1]]), letters.every((letter) => letter.lines[3] === "To stop new cards and charges, set CARD_MODE to paused in Slopbot, the card service and the site and release. Refunds go on.")], [
       [202, 202, 202, 202],
       [
         ["Slopbot cards: refunds have waited a day", "Card refunds have waited more than a day on 2027-01-11 (UTC), in live mode.", "Refunds waiting: 3."],

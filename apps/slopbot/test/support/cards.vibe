@@ -1,6 +1,7 @@
 // spec/slopbot/cardGate.md, "Story: Ask a new contributor to save a card, and record what a maintainer decided"
 import { assert } from "@effect/vitest"
 import { FetchHttpClient } from "effect/http"
+import type { D1Database } from "@repo/platform/bindings"
 import { webCrypto } from "@repo/platform/crypto"
 import { D1, d1 } from "@repo/platform/d1"
 import { GitHub, NotFound, github } from "@repo/platform/github"
@@ -45,6 +46,7 @@ export interface CardWorldState {
 
 export service CardWorld {
   readonly world: CardWorldState
+  readonly database: D1Database
   readonly services: ReturnType<typeof cardServices>
 }
 
@@ -116,7 +118,7 @@ export const cardWorld = Layer.effect(CardWorld, effect {
   provide services {
     try write("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (900, 500, 'ada', 'User', '2027-01-01T00:00:00.000Z', 1)")
   }
-  return { world: state, services }
+  return { world: state, database: memory.database, services }
 })
 
 export effect function write(text: string) {

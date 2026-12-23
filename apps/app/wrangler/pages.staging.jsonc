@@ -7,6 +7,8 @@
     "TANGLED_LINK": "off",
     "SLOP_ENVIRONMENT": "staging",
     "HUMAN_CHECKS_MODE": "off",
+    "CARD_MODE": "off",
+    "CARD_PILOT_REPOSITORIES": "",
     "PUBLIC_SITE_URL": "https://staging.slop.cash",
     "PAYMENTS_ALLOWED_ORIGIN": "https://staging.slop.cash",
     "ADMIN_GITHUB_IDS": "18633264,202660855",

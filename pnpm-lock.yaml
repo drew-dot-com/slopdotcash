@@ -880,6 +880,9 @@ importers:
       '@repo/backend':
         specifier: workspace:*
         version: link:../backend
+      '@repo/cards':
+        specifier: workspace:*
+        version: link:../cards
       '@repo/contributor':
         specifier: workspace:*
         version: link:../contributor
@@ -1000,6 +1003,9 @@ importers:
       '@repo/backend':
         specifier: workspace:*
         version: link:../../apps/backend
+      '@repo/cards':
+        specifier: workspace:*
+        version: link:../../apps/cards
       '@repo/contributor':
         specifier: workspace:*
         version: link:../../apps/contributor

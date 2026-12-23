@@ -48,7 +48,7 @@ export interface CardAuthor {
   readonly login: string
 }
 
-const askStates: Readonly<Record<StoredAsk, AskState>> = { asked: "Asked", carded: "Carded", closed: "ClosedForCard", settled: "Settled" }
+export const askStates: Readonly<Record<StoredAsk, AskState>> = { asked: "Asked", carded: "Carded", closed: "ClosedForCard", settled: "Settled" }
 
 export const marks: Readonly<Record<StoredMark, RejectionMark>> = {
   pending: "Pending",

@@ -486,7 +486,10 @@ own release variable and the notice Worker's are enabled. The release first
 checks that it has no public address, and never creates it: like any Worker
 published by version, it has to exist before the variable is turned on. Both
 of its Stripe secrets are optional, so a release succeeds with neither while
-its card mode is off.
+its card mode is off. The site's `SLOP_CARDS` binding is added only by a
+production release that published the card service in the same run, and a
+reviewed Pages configuration that names it is refused, so the site never needs
+that Worker to exist.
 Production publishes, with the payment attesters, the prize attester and
 the prize split signer of each mainnet that has a reviewed configuration for
 them. Each takes as pins only the prize vaults that the registry snapshot
@@ -631,15 +634,16 @@ pure def sometimesSubmissionFeeBound(r: Release): bool =
   serviceAt(r, SubmissionFee).phase == ServiceBound and r.environment == Production
 ```
 
-### Slopbot and the card service release with one card mode and one list of repositories
+### Slopbot, the card service and the site release with one card mode and one list of repositories
 
 Slopbot asks for a card and confirms a rejection, and the
 [card service](../cards/charges.md) opens the card page and takes the money.
 If one ran ahead of the other, people would be asked for a card that cannot be
-saved, or charged for work nobody is reviewing. So before it publishes
+saved, or charged for work nobody is reviewing. The site turns the gate on for
+a maintainer, so it reads the same two settings. So before it publishes
 anything, the release compares `CARD_MODE` and `CARD_PILOT_REPOSITORIES` in the
-reviewed production settings of both. The mode has to be one of `off`,
-`record`, `test`, `live` and `paused`, and the same in both, and the lists have
+reviewed production settings of all three. The mode has to be one of `off`,
+`record`, `test`, `live` and `paused`, and the same in each, and the lists have
 to name the same repositories in any order. An absent mode reads `off` and an
 absent list reads empty. Otherwise the release stops with nothing published.
 
