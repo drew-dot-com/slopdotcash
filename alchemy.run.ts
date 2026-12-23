@@ -582,6 +582,7 @@ function provisionCoreWorkers(
 function provisionScheduledWorkers(
   ctx: StackContext,
   slopDb: Effect.Success<ReturnType<typeof provisionDataResources>>["slopDb"],
+  notifyWorker: Effect.Success<ReturnType<typeof provisionCoreWorkers>>["notifyWorker"],
 ) {
   return Effect.gen(function* () {
     const deployedNames: Array<Alchemy.Input<string>> = [];
@@ -655,6 +656,23 @@ function provisionScheduledWorkers(
       deployedNames.push(submissionFee.workerName);
     }
 
+    if (isServiceReleaseEnabled("CardService", ctx.tier)) {
+      const cardsConfig = findReviewedConfig(ctx.reviewed, "cards", "cards", "Production");
+      const cards = yield* Cloudflare.Worker("CardService", {
+        name: cardsConfig.file.name,
+        main: resolveWorkerScript(cardsConfig),
+        bundle: false,
+        workersDev: false,
+        compatibility: workerCompatibility(cardsConfig),
+        observability: workerObservability(cardsConfig),
+        ...(cardsConfig.file.triggers?.crons
+          ? { crons: [...cardsConfig.file.triggers.crons] }
+          : {}),
+        env: { ...workerVars(cardsConfig), SLOP_DB: slopDb, SLOP_NOTIFY: notifyWorker },
+      }).pipe(Alchemy.AdoptPolicy.adopt(true));
+      deployedNames.push(cards.workerName);
+    }
+
     const referralAccrual = yield* Cloudflare.Worker("ReferralAccrual", {
       name: referralConfig.file.name,
       main: resolveWorkerScript(referralConfig),
@@ -724,7 +742,7 @@ export default Alchemy.Stack(
 
     const data = yield* provisionDataResources(ctx);
     const core = yield* provisionCoreWorkers(ctx, data);
-    const scheduledWorkerNames = yield* provisionScheduledWorkers(ctx, data.slopDb);
+    const scheduledWorkerNames = yield* provisionScheduledWorkers(ctx, data.slopDb, core.notifyWorker);
 
     const pagesConfig = findReviewedConfig(reviewed, "app", "pages", tier);
     const bundleDir = process.env.SLOP_RELEASE_BUNDLE?.trim() ?? "";

@@ -60,8 +60,8 @@ type ReleasePhase = Candidate | Built | Checked | Publishing | PublicationUncert
 type DataKind = NoData | FreshCollection | ResumedCollection | RetainedSnapshot
 type QualityGate = Types | Models | Proofs | ModelInventory | ProofInventory | Unit | Browser | BrowserSmoke | Isolation | Identity
 type Service = FeeConverter | Notify | VettingBackup | VettingRetention | Slopbot | PaymentAttesters | IdentityWorker
-  | VettingSandbox | Referral | RepositoryAccess | SubmissionFee
-type ServiceVariables = { notify: bool, vettingBackup: bool, vettingRetention: bool, slopbot: bool }
+  | VettingSandbox | Referral | RepositoryAccess | SubmissionFee | CardService
+type ServiceVariables = { notify: bool, vettingBackup: bool, vettingRetention: bool, slopbot: bool, cards: bool }
 type Workflow = NoWorkflow | ReleaseWorkflow | OctoberRewardsWorkflow | HistoricalPointsWorkflow | PayoutPacketWorkflow
   | CorrectionsWorkflow | SandboxQualificationWorkflow
 type PublicationLock = { holder: Workflow, holderRun: int, waiting: List[int], nextRival: int, rivalsPublished: int,
@@ -86,7 +86,7 @@ pure val initial: Release = { phase: Candidate, configured: false, environment: 
   githubDigest: 0, snapshotDigest: 0, dataEnvironment: Production, dataRecordedAt: 0,
   checkpointRun: 0, reusedPending: 0, revalidated: 0, deadlineReached: false, manualRun: false, skipProofs: false,
   skipBrowserTests: false, skipTests: false, bootstrapData: false, services: List(), deployment: 0, attempt: 0,
-  lock: freeLock, fee: F::initial, variables: { notify: false, vettingBackup: false, vettingRetention: false, slopbot: false },
+  lock: freeLock, fee: F::initial, variables: { notify: false, vettingBackup: false, vettingRetention: false, slopbot: false, cards: false },
   anchored: false, feeRotation: 0, restoredFrom: 0 }
 pure val selfRun = 1
 pure def liveHead(r: Release): int = r.lock.head
@@ -105,12 +105,14 @@ pure def configure(r: Release, environment: Environment, ref: RunRef, anchored: 
     fee: if (environment == Production) r.fee else if (F::canChooseEnvironment(r.fee, F::Staging)) F::chooseEnvironment(r.fee, F::Staging) else r.fee }
 pure def canSetVariable(r: Release, service: Service, value: bool, by: Actor): bool = by == Owner
   and (service == FeeConverter implies F::canSetReleaseVariable(r.fee, value, F::Owner))
-  and (service == Notify or service == VettingBackup or service == VettingRetention or service == Slopbot or service == FeeConverter)
+  and (service == Notify or service == VettingBackup or service == VettingRetention or service == Slopbot or service == FeeConverter
+    or service == CardService)
 pure def setVariable(r: Release, service: Service, value: bool, by: Actor): Release =
   if (service == FeeConverter) { ...r, fee: F::setReleaseVariable(r.fee, value, F::Owner) }
   else if (service == Notify) { ...r, variables: { ...r.variables, notify: value } }
   else if (service == VettingBackup) { ...r, variables: { ...r.variables, vettingBackup: value } }
   else if (service == VettingRetention) { ...r, variables: { ...r.variables, vettingRetention: value } }
+  else if (service == CardService) { ...r, variables: { ...r.variables, cards: value } }
   else { ...r, variables: { ...r.variables, slopbot: value } }
 pure def alwaysAdmittedRef(r: Release): bool = (r.configured or r.phase != Candidate) implies admissibleRef(r.environment, r.ref)
 pure def alwaysConfiguredBeforeProgress(r: Release): bool = (r.phase != Candidate implies r.configured)
@@ -479,6 +481,12 @@ released without a publication. Beginning publication creates the
 environment's deployment record of the tested source. That the referral
 service keeps its reviewed `Off` mode is the [referral
 publication](../settlement/referralPublication.md) machine's rule.
+The [card service](../cards/charges.md) publishes in production only while its
+own release variable and the notice Worker's are enabled. The release first
+checks that it has no public address, and never creates it: like any Worker
+published by version, it has to exist before the variable is turned on. Both
+of its Stripe secrets are optional, so a release succeeds with neither while
+its card mode is off.
 Production publishes, with the payment attesters, the prize attester and
 the prize split signer of each mainnet that has a reviewed configuration for
 them. Each takes as pins only the prize vaults that the registry snapshot
@@ -521,7 +529,8 @@ pure def serviceRows(r: Release): List[ServiceRow] = List(
   row(VettingSandbox, true),
   row(Referral, r.environment == Production),
   row(RepositoryAccess, r.environment == Staging),
-  row(SubmissionFee, r.environment == Production))
+  row(SubmissionFee, r.environment == Production),
+  row(CardService, r.environment == Production and r.variables.cards and r.variables.notify))
 pure def serviceAt(r: Release, service: Service): ServiceRow =
   r.services.foldl({ service: service, enabled: false, phase: ServiceSkipped }, (found, s) => if (s.service == service) s else found)
 pure def setService(r: Release, service: Service, phase: ServicePhase): List[ServiceRow] =
@@ -561,6 +570,7 @@ pure def alwaysEnvironmentServices(r: Release): bool =
   (r.environment == Staging implies serviceAt(r, Slopbot).phase == ServiceSkipped and serviceAt(r, Referral).phase == ServiceSkipped)
     and (r.environment == Production implies serviceAt(r, RepositoryAccess).phase == ServiceSkipped)
     and (r.environment == Staging implies serviceAt(r, SubmissionFee).phase == ServiceSkipped)
+    and (r.environment == Staging implies serviceAt(r, CardService).phase == ServiceSkipped)
 pure def sometimesFeeConverterBound(r: Release): bool = serviceAt(r, FeeConverter).phase == ServiceBound and r.environment == Production
 pure def sometimesStagingDryRunBound(r: Release): bool = serviceAt(r, FeeConverter).phase == ServiceBound and r.environment == Staging
 pure def sometimesFeeConverterSkipped(r: Release): bool = r.phase == Verified and serviceAt(r, FeeConverter).phase == ServiceSkipped
