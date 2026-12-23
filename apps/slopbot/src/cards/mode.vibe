@@ -1,0 +1,20 @@
+// spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"
+import type { CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
+
+export service CardGateMode {
+  readonly mode: CardMode
+}
+
+export function cardModeOf(value: string | undefined): CardMode {
+  return value === "live" ? "CardLive" : value === "test" ? "CardTest" : value === "record" ? "CardRecord" : "CardOff"
+}
+
+export function cardGateMode(value: string | undefined) {
+  return Layer.succeed(CardGateMode, { mode: cardModeOf(value) })
+}
+
+export effect function currentCardMode() {
+  const set = Option.getOrUndefined(try Effect.serviceOption(CardGateMode))
+  const off: CardMode = "CardOff"
+  return set?.mode ?? off
+}

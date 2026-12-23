@@ -97,6 +97,7 @@ function localSlopbotVars(): Record<string, string> {
     SLOPBOT_APP_USER_ID: process.env.SLOPBOT_APP_USER_ID?.trim() || "41000001",
     SLOPBOT_WEBHOOK_SECRET: process.env.SLOPBOT_WEBHOOK_SECRET?.trim() || "local-dev-slopbot-webhook-secret",
     SLOPBOT_ORBIO_FALLBACK: process.env.SLOPBOT_ORBIO_FALLBACK?.trim() || "on",
+    CARD_MODE: process.env.CARD_MODE?.trim() || "off",
     SUBMISSION_FEE_MODE: process.env.SUBMISSION_FEE_MODE?.trim() || "live",
     HUMAN_CHECKS_MODE: process.env.HUMAN_CHECKS_MODE?.trim() || "off",
     OPERATOR_FEED_TOKEN: process.env.OPERATOR_FEED_TOKEN?.trim() || "local-dev-operator-token-0123456789",

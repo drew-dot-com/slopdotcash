@@ -1,0 +1,63 @@
+// spec/slopbot/cardGate.md, "An ask without a card closes the pull request once, a day later, and a saved card lifts it"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it"
+import { isoAt } from "@repo/platform/clock"
+import { D1, rows, sql } from "@repo/platform/d1"
+import { claimSeconds, recheckSeconds, undecidedLimit, undecidedSeconds } from "../../gen/slopbot__cardGate.effect.vibe"
+import { cardJob, send } from "../jobs/job.vibe"
+import { currentCardMode } from "./mode.vibe"
+import { madeBy } from "./store.vibe"
+
+const dispatchBatch = 20
+
+schema DueRow {
+  readonly repository_id: number
+  readonly pull_number: number
+  readonly installation_id: number
+  readonly owner: string
+  readonly repo: string
+  readonly state: string
+}
+
+const reachable = sql`EXISTS (SELECT 1 FROM slopbot_installations i WHERE i.installation_id = r.installation_id AND i.removed_at IS NULL AND i.suspended_at IS NULL)`
+
+effect function endUnreachable(at: string, undecidedSince: string) {
+  try (try D1).batch([
+    sql`UPDATE card_asks SET state = 'settled' WHERE state IN ('asked', 'closed') AND asked_at <= ${undecidedSince}`,
+    sql`UPDATE card_rejections SET outcome = 'unclear' WHERE outcome IN ('pending', 'confirmed') AND due_at <= ${at}
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = card_rejections.repository_id AND c.pull_number = card_rejections.pull_number)
+      AND NOT EXISTS (SELECT 1 FROM card_repositories r WHERE r.repository_id = card_rejections.repository_id AND r.enabled = 1 AND ${reachable})`,
+  ])
+}
+
+effect function queued(row: typeof DueRow.Type, at: string) {
+  try send(cardJob({ task: "check", deliveryId: `card:${row.repository_id}:${row.pull_number}:${at}`, installationId: row.installation_id, repositoryId: row.repository_id, owner: row.owner, repo: row.repo, number: row.pull_number, senderId: 0, senderLogin: "" }))
+}
+
+export effect function dispatchCardChecks() {
+  const mode = try currentCardMode()
+  if (mode === "CardOff") return 0
+  const millis = try Clock.currentTimeMillis
+  const at = try isoAt(millis)
+  const [undecidedSince, claimedBefore, nextLook] = try.all [isoAt(millis - undecidedSeconds * 1000), isoAt(millis - claimSeconds * 1000), isoAt(millis + recheckSeconds * 1000)]
+  try endUnreachable(at, undecidedSince)
+  const made = madeBy(mode)
+  const holder = sql`EXISTS (SELECT 1 FROM card_holders h WHERE h.github_id = a.author_id AND h.state = 'active' AND h.test_mode = ${mode === "CardLive" ? 0 : 1})`
+  const rejections = try rows(DueRow, sql`SELECT j.repository_id, j.pull_number, r.installation_id, r.owner, r.repo, 'rejected' AS state
+    FROM card_rejections j JOIN card_repositories r ON r.repository_id = j.repository_id
+    JOIN card_asks a ON a.repository_id = j.repository_id AND a.pull_number = j.pull_number
+    WHERE j.outcome IN ('pending', 'confirmed') AND j.due_at <= ${at} AND (a.close_at IS NOT NULL) = ${made}
+      AND NOT EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = j.repository_id AND c.pull_number = j.pull_number)
+    ORDER BY random() LIMIT ${dispatchBatch}`)
+  const asks = made === 0 ? [] : try rows(DueRow, sql`SELECT a.repository_id, a.pull_number, r.installation_id, r.owner, r.repo, a.state
+    FROM card_asks a JOIN card_repositories r ON r.repository_id = a.repository_id
+    WHERE a.close_at IS NOT NULL AND ${reachable} AND (
+      (a.state <> 'settled' AND a.comment_id IS NULL AND a.asked_at <= ${claimedBefore})
+      OR (a.state = 'asked' AND a.comment_id IS NOT NULL AND (a.close_at <= ${at} OR ${holder}))
+      OR (a.state = 'closed' AND r.enabled = 1 AND a.close_at <= ${at} AND ${holder}
+        AND (SELECT COUNT(*) FROM card_asks u WHERE u.author_id = a.author_id AND u.state IN ('asked', 'carded') AND u.close_at IS NOT NULL AND u.asked_at > ${undecidedSince}) < ${undecidedLimit}))
+    ORDER BY random() LIMIT ${dispatchBatch}`)
+  for (const row of [...rejections, ...asks]) {
+    if (row.state === "closed") try (try D1).run(sql`UPDATE card_asks SET close_at = ${nextLook} WHERE repository_id = ${row.repository_id} AND pull_number = ${row.pull_number} AND state = 'closed'`)
+    try queued(row, at)
+  }
+  return rejections.length + asks.length
+}
