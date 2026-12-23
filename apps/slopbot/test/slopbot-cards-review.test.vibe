@@ -2,7 +2,7 @@
 import { layer } from "@effect/vitest"
 import { dueStatements } from "../src/cards/dispatch.vibe"
 import { setTrusted, turnOffCards, turnOnCards } from "../src/cards/repositories.vibe"
-import { CardWorld, actor, ask, cardWorld, carded, check, command, day, explained, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, rejected, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
+import { CardWorld, actor, ask, cardWorld, carded, charge, check, command, day, explained, hour, inWorld, maintainerId, minute, newPull, newRepo, newUser, onGithub, outcome, rejected, same, saveCard, saved, setState, ticks, wait, write } from "./support/cards.vibe"
 
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
   it.effect(`Work landed under an unlinked commit email owes nothing (spec/slopbot/cardGate.md, "A close counts as a rejection only when someone with write access closed carded work that did not land")`, () => inWorld(effect {
@@ -59,8 +59,60 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try wait(3 * day)
     hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
     try same(try ticks(), ["card:waiting"])
-    try wait(hour)
+    try wait(6 * hour)
     try same(try ticks(), ["card:confirmed"])
+  }))
+
+  it.effect(`A waive whose delivery was lost after the charge is found within a day, and only a maintainer's counts (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, id, number } = try rejected("latewaive", "liv")
+    try wait(3 * day)
+    try same(try ticks(), ["card:confirmed"])
+    try charge(repo, number, id)
+    hub.comment(repo, number, "liv", "/slopbot waive")
+    try wait(6 * hour)
+    try same([try ticks(), try ticks()], [["card:charged"], []])
+    hub.comment(repo, number, "mona", "/slopbot waive")
+    try turnOffCards(actor, { repository: repo.path, repositoryId: repo.repositoryId })
+    try wait(day - minute)
+    try same(try ticks(), [])
+    try wait(minute)
+    try same([try ticks(), try outcome(repo, number)], [["card:waived"], "waived"])
+    try wait(day)
+    try same(try ticks(), [])
+  }))
+
+  it.effect(`The daily look ends with one last look when the seven days do, and an unreadable pull request is tried an hour later (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { hub } = (try CardWorld).world
+    const { repo, id, number } = try rejected("lastlook", "lars")
+    try wait(3 * day)
+    try ticks()
+    try charge(repo, number, id)
+    try wait(6 * hour)
+    hub.fail(/\/issues\/\d+\/comments/u, 500, 1)
+    try same([try ticks(), try ticks()], [["card:charged"], []])
+    try wait(hour)
+    hub.fail(new RegExp(`/repositories/${repo.repositoryId}/pulls/${number}$`, "u"), 404, 1)
+    try same([try ticks(), try ticks()], [["card:pull-absent"], []])
+    try wait(hour)
+    const looks: string[] = []
+    for (let step = 8; step < 7 * 24; step++) {
+      looks.push(...(try ticks()))
+      try wait(hour)
+    }
+    try same(looks, looks.map(() => "card:charged"))
+    try same(looks.length, 7)
+    hub.comment(repo, number, "mona", "/slopbot waive")
+    try same([try ticks(), try outcome(repo, number)], [["card:waived"], "waived"])
+    const quiet = try rejected("afterweek", "abe")
+    try wait(3 * day)
+    try ticks()
+    try charge(quiet.repo, quiet.number, quiet.id)
+    try wait(7 * day)
+    try same(try ticks(), ["card:charged"])
+    hub.comment(quiet.repo, quiet.number, "mona", "/slopbot waive")
+    try wait(2 * day)
+    try same(try ticks(), [])
   }))
 
   it.effect(`Slopbot removed from this repository alone during the notice ends it (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project"; spec/slopbot/cardGate.md, "A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it")`, () => inWorld(effect {
@@ -178,7 +230,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { world } = try CardWorld
     const at = new Date(world.clock.now()).toISOString()
     const plans: string[] = []
-    for (const statement of dueStatements({ mode: "CardLive", at, claimedBefore: at, undecidedSince: at })) {
+    for (const statement of dueStatements({ mode: "CardLive", at, claimedBefore: at, undecidedSince: at, strandedSince: at })) {
       const inlined = statement.params.reduce<string>((text, value) => text.replace("?", typeof value === "string" ? `'${value}'` : String(value)), statement.text)
       plans.push(...(try explained(inlined)))
     }

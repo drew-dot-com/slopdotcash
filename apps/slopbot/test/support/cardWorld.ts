@@ -90,6 +90,28 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.addComment(repo.path, number, { author, body });
     },
     /** @throws {never} */
+    review(repo: CardRepo, number: number, author: string, body: string): void {
+      world.addReview(repo.path, number, { author, state: "COMMENTED", body });
+    },
+    /** @throws {never} */
+    event(repo: CardRepo, number: number, event: string, actor: string, details: Readonly<Record<string, unknown>> = {}): void {
+      world.addTimelineEvent(repo.path, number, { event, actor, createdAt: new Date(now()).toISOString(), ...details });
+    },
+    /** @throws {never} */
+    retitle(repo: CardRepo, number: number, title: string): void {
+      const pull = world.pull(repo.path, number);
+      world.addTimelineEvent(repo.path, number, { event: "renamed", actor: pull.author.login, createdAt: new Date(now()).toISOString(), rename: { from: pull.title, to: title } });
+      Object.assign(pull, { title });
+    },
+    /** @throws {never} */
+    incompleteSearch(): void {
+      fake.alterNext("/search/issues", () => Response.json({ total_count: 0, incomplete_results: true, items: [] }));
+    },
+    /** @throws {never} */
+    readsOf(match: RegExp): number {
+      return fake.requests.filter((request) => match.test(request.url)).length;
+    },
+    /** @throws {never} */
     member(repo: CardRepo, login: string): void {
       world.setPermission(repo.path, login, "write");
     },
@@ -115,6 +137,16 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.setBranch(repo.path, "main", world.pull(repo.path, number).headSha);
     },
     /** @throws {never} */
+    push(repo: CardRepo, number: number, message: string): void {
+      const pull = world.pull(repo.path, number);
+      const headSha = world.addCommit(repo.path, { branch: pull.headRef, parents: [pull.headSha], message, author: pull.author.login, files: { "more.txt": message } });
+      Object.assign(pull, { headSha, commits: [...pull.commits, headSha] });
+    },
+    /** @throws {never} */
+    toDraft(repo: CardRepo, number: number): void {
+      Object.assign(world.pull(repo.path, number), { draft: true });
+    },
+    /** @throws {never} */
     permission(repo: CardRepo, login: string, permission: Permission): void {
       world.setPermission(repo.path, login, permission);
     },
@@ -137,6 +169,20 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
     /** @throws {never} */
     fail(match: string | RegExp, status: number, times: number): void {
       for (let failure = 0; failure < times; failure++) fake.failNext(match, { status });
+    },
+    /** @throws {never} */
+    forgetFailures(): void {
+      fake.forgetFailures();
+    },
+    /** @throws {never} */
+    limit(match: RegExp): void {
+      fake.failNext(match, { rateLimit: { secondary: false, retryAfterSeconds: 60 } });
+    },
+    /** @throws {never} */
+    pushAs(repo: CardRepo, number: number, unlinkedAuthor: { readonly name: string; readonly email: string }, message: string): void {
+      const pull = world.pull(repo.path, number);
+      const headSha = world.addCommit(repo.path, { branch: pull.headRef, parents: [pull.headSha], message, unlinkedAuthor, files: { "named.txt": message } });
+      Object.assign(pull, { headSha, commits: [...pull.commits, headSha] });
     },
     /** @throws {never} */
     view(repo: CardRepo, number: number) {

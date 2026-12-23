@@ -34,7 +34,7 @@ export schema RejectionRow {
   readonly due_at: string | null
   readonly confirmed_at: string | null
   readonly outcome: StoredMark
-  readonly charged: number
+  readonly charged_at: string | null
 }
 
 schema Counted { readonly n: number }
@@ -217,7 +217,7 @@ export effect function closeLater(pull: PullKey, at: string) {
 
 export effect function rejectionRow(pull: PullKey) {
   const row: typeof RejectionRow.Type | undefined = try first(RejectionRow, sql`SELECT author_id, closed_by_id, closed_at, due_at, confirmed_at, outcome,
-    EXISTS (SELECT 1 FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number) AS charged
+    (SELECT c.created_at FROM card_charges c WHERE c.repository_id = r.repository_id AND c.pull_number = r.pull_number) AS charged_at
     FROM card_rejections r WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number}`)
   return row
 }
@@ -228,7 +228,7 @@ export interface CloseRecord {
   readonly closedById: number | null
   readonly closedAt: string
   readonly dueAt: string | null
-  readonly mark: "pending" | "landed" | "expired"
+  readonly mark: "pending" | "landed" | "unclear" | "expired"
 }
 
 export effect function recordClose(record: CloseRecord) {
@@ -259,8 +259,9 @@ export effect function confirmRejection(pull: PullKey, closedAt: string, dueAt: 
 }
 
 export effect function lookAgain(pull: PullKey, dueAt: string, nextAt: string) {
-  try (try D1).run(sql`UPDATE card_rejections SET due_at = ${nextAt}
+  const changes = try (try D1).run(sql`UPDATE card_rejections SET due_at = ${nextAt}
     WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.number} AND outcome IN ${confirmable} AND due_at = ${dueAt}`)
+  return changes === 1
 }
 
 export effect function endRejection(pull: PullKey, mark: "reopened" | "landed" | "unclear" | "expired") {

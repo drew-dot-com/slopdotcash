@@ -2,7 +2,7 @@
 import { layer } from "@effect/vitest"
 import { dispatchCardChecks } from "../src/cards/dispatch.vibe"
 import { cardGateMode, cardModeOf, servesRepository } from "../src/cards/mode.vibe"
-import { CardWorld, ask, cardWorld, carded, check, code, command, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, rejected, same, saved, setState, wait, write } from "./support/cards.vibe"
+import { CardWorld, ask, cardWorld, carded, charge, check, code, command, day, hour, inWorld, maintainerId, newPull, newRepo, newUser, onGithub, outcome, read, rejected, same, saved, setState, ticks, wait, write } from "./support/cards.vibe"
 
 const mona = { id: maintainerId, login: "mona" }
 
@@ -19,8 +19,8 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const { repo, number } = try rejected("charged", "cleo")
     const landed = try carded("landed", "lena")
     const due = try rejected("due", "dora")
-    const charge = (repositoryId: number, pull: number) => write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repositoryId}, ${pull}, 1, 200, 'live', 'pi_${pull}', 'paid', 'a', 'a')`)
-    try charge(repo.repositoryId, number)
+    const paid = (repositoryId: number, pull: number) => write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repositoryId}, ${pull}, 1, 200, 'live', 'pi_${pull}', 'paid', 'a', 'a')`)
+    try paid(repo.repositoryId, number)
     try wait(3 * day + hour)
     world.mode = "CardPaused"
     world.sent.length = 0
@@ -34,6 +34,20 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     world.hub.merge(landed.repo, landed.number)
     try same([try check(landed.repo, landed.number), try ask(landed.repo, landed.number)], ["card:merged", "settled"])
     try same((try onGithub(landed.repo, landed.number)).labels, [saved])
+    world.mode = "CardLive"
+  }))
+
+  it.effect(`Paused still finds a waive whose delivery was lost after the charge, and ends and confirms nothing meanwhile (spec/slopbot/cardGate.md, "A charged rejection is read for a lost waive once a day for a week")`, () => inWorld(effect {
+    const { world } = try CardWorld
+    const { repo, id, number } = try rejected("pausedwaive", "pia")
+    const open = try rejected("pausedopen", "pam")
+    try wait(3 * day)
+    try same(try ticks(), ["card:confirmed", "card:confirmed"])
+    try charge(repo, number, id)
+    world.hub.comment(repo, number, "mona", "/slopbot waive")
+    world.mode = "CardPaused"
+    try wait(40 * day)
+    try same([try ticks(), try outcome(repo, number), try outcome(open.repo, open.number)], [["card:waived"], "waived", "confirmed"])
     world.mode = "CardLive"
   }))
 

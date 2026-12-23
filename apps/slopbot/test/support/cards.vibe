@@ -186,6 +186,11 @@ export effect function saveCard(githubId: number, testMode = 0) {
   try write(`INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (${githubId}, 'cus', 'pm', 'fp-${githubId}', ${testMode}, 'v1', '2027-01-11T10:00:00.000Z', 'active')`)
 }
 
+export effect function charge(repo: CardRepo, number: number, githubId: number) {
+  const at = new Date((try CardWorld).world.clock.now()).toISOString()
+  try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${githubId}, 200, 'live', 'pi_${number}', 'paid', '${at}', '${at}')`)
+}
+
 export effect function ask(repo: CardRepo, number: number) {
   return (try read(`SELECT state FROM card_asks WHERE repository_id = ${repo.repositoryId} AND pull_number = ${number}`))[0]?.state
 }
