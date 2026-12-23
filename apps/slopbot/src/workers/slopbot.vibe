@@ -17,6 +17,7 @@ import { dispatchDueAppeals } from "../appeals/due.vibe"
 import { budgetJobs } from "../budget/store.vibe"
 import { dispatchCardChecks } from "../cards/dispatch.vibe"
 import { cardGateMode } from "../cards/mode.vibe"
+import { cardErrandRoutes } from "../cards/jobsRoute.vibe"
 import { pointsDisputeQueueRoutes } from "../disputes/internalRoute.vibe"
 import { enqueuePendingPointsDisputes } from "../disputes/pointsTriage.vibe"
 import { dispatchFeeChecks } from "../fee/dispatch.vibe"
@@ -123,7 +124,7 @@ const notFound = HttpRouter.add("*", "*", HttpServerResponse.text("not found", {
 
 export default worker({
   services,
-  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, dlqRoutes, internalDlqReplayRoutes, notFound),
+  routes: Layer.mergeAll(ingressRoutes, feedRoutes, eventLogRoutes, repositoryAccessRoutes, pointsDisputeQueueRoutes, cardErrandRoutes, dlqRoutes, internalDlqReplayRoutes, notFound),
   scheduled,
   queue: (message, queueName) => queueName.endsWith("-dlq") ? handleDeadLetter(message, queueName) : settle(message, dispatchJob),
 })

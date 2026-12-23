@@ -486,7 +486,10 @@ own release variable and the notice Worker's are enabled. The release first
 checks that it has no public address, and never creates it: like any Worker
 published by version, it has to exist before the variable is turned on. Both
 of its Stripe secrets are optional, so a release succeeds with neither while
-its card mode is off.
+its card mode is off. The site's `SLOP_CARDS` binding is added only by a
+production release that published the card service in the same run, and a
+reviewed Pages configuration that names it is refused, so the site never needs
+that Worker to exist.
 Production publishes, with the payment attesters, the prize attester and
 the prize split signer of each mainnet that has a reviewed configuration for
 them. Each takes as pins only the prize vaults that the registry snapshot

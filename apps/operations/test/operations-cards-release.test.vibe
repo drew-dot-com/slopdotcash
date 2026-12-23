@@ -4,6 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { repoRoot } from "@repo/platform/testing/paths"
 import { driftMessage, readReviewed, secretDrift } from "../src/release/publish/config.vibe"
 import { configsFor, publicationOrder } from "../src/release/publish/order.vibe"
+import { siteServices } from "../src/release/publish/publisher.vibe"
 
 layer(NodeServices.layer)((it) => {
   it.effect("The card service ships off and private, with a release that needs neither Stripe secret and refuses any other", () => effect {
@@ -25,5 +26,17 @@ layer(NodeServices.layer)((it) => {
     assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
     const holders = reviewed.filter((entry) => JSON.stringify(entry.raw).includes("STRIPE_")).map((entry) => entry.file.name)
     assert.deepStrictEqual(holders, ["slop-cards"])
+  })
+
+  it.effect("The site reaches the card service only after a production release published it", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const site = try fromNullishOr(reviewed.find((entry) => entry.path.endsWith("pages.production.jsonc")))
+    const bindings = (environment: "Production" | "Staging", cards: string | undefined, entry = site) => {
+      const services = siteServices(entry, environment, { notify: undefined, cards }, [])
+      return typeof services === "string" ? services : services.filter((binding) => binding.binding === "SLOP_CARDS")
+    }
+    assert.deepStrictEqual([bindings("Production", undefined), bindings("Production", "slop-cards"), bindings("Staging", "slop-cards")], [[], [{ binding: "SLOP_CARDS", service: "slop-cards" }], []])
+    const named = { ...site, file: { ...site.file, services: [...site.file.services ?? [], { binding: "SLOP_CARDS", service: "slop-cards" }] } }
+    assert.strictEqual(typeof bindings("Production", undefined, named), "string")
   })
 })

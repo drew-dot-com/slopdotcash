@@ -21097,7 +21097,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "b02238027da830b4c571e4f4f82e46f8d0077054bf30120a52a4d8a555c2704d",
+      "sha256": "e6346192cb9e147b787ec7f6da64af7d132e23605e83526db7ca515a0cfd5f8c",
       "module": "operations__release",
       "stories": [
         {
@@ -21302,7 +21302,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 580,
+          "line": 583,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21316,7 +21316,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 634,
+          "line": 637,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21341,7 +21341,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 710,
+          "line": 713,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21356,7 +21356,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 752,
+          "line": 755,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21376,7 +21376,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 787,
+          "line": 790,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21391,7 +21391,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 817,
+          "line": 820,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21497,7 +21497,7 @@
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 795
+          "line": 798
         }
       ]
     },
@@ -41069,6 +41069,92 @@
       ]
     },
     {
+      "path": "spec/slopbot/cardPages.md",
+      "sha256": "9322e0e20a14f7b9dc1ebd74a1097707c05cefba81f7aca8617d099615be8beb",
+      "module": "slopbot__cardPages",
+      "stories": [
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site",
+          "line": 11
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
+          "line": 17,
+          "definitions": [
+            "SiteCards",
+            "siteCards",
+            "lawNothingIsOnWithoutTheService",
+            "lawOffIsNotOn"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
+          "line": 42,
+          "definitions": [
+            "SavingTry",
+            "CardPage",
+            "CardPageFacts",
+            "cardPage",
+            "offersCard",
+            "lawOnlyAStandingAskOffersACard",
+            "lawTheReturnAddressNeverSavesACard"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
+          "line": 78,
+          "definitions": [
+            "HolderState",
+            "cardHeld",
+            "mayRemoveCard",
+            "lawAHeldCardIsNotRemovedHere"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
+          "line": 94,
+          "definitions": [
+            "Outcome",
+            "Money",
+            "PullShown",
+            "isMarked",
+            "forgiven",
+            "pullShown",
+            "mayWaive",
+            "lawMoneyTakenCanBeWaived",
+            "lawANoticeCanBeWaived"
+          ]
+        },
+        {
+          "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
+          "line": 141,
+          "definitions": [
+            "startSamples",
+            "trySamples",
+            "factsValues",
+            "rulingValues",
+            "moneyValues"
+          ]
+        }
+      ],
+      "imports": [
+        "slopbot__cardGate",
+        "cards__charges"
+      ],
+      "references": [
+        {
+          "target": "./cardGate.md",
+          "line": 4
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 7
+        }
+      ]
+    },
+    {
       "path": "spec/slopbot/categories.md",
       "sha256": "64902fcc9a64277fafc325a320bb1f180a2bb514e20b0337bcf6ffe25a73f2e2",
       "module": "slopbot__categories",
@@ -43009,7 +43095,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "d915dbedc8e3f5e0857058c924cec3a33f276a8ecbf42fdcdc6a08322257a184",
+      "sha256": "b928c286eff911db43dade995ad95a26ba2c42c00954aa06559fcc52785c889b",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -43060,112 +43146,116 @@
           "line": 17
         },
         {
-          "target": "./readyLabel.md",
+          "target": "./cardPages.md",
           "line": 18
         },
         {
-          "target": "./evaluationLabel.md",
+          "target": "./readyLabel.md",
           "line": 19
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./evaluationLabel.md",
           "line": 20
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./reviewLease.md",
           "line": 21
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 22
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./spendAlerts.md",
           "line": 23
         },
         {
-          "target": "./valueInference.md",
+          "target": "./valueRequests.md",
           "line": 24
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueInference.md",
           "line": 25
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueHistory.md",
           "line": 26
         },
         {
-          "target": "./workUnits.md",
+          "target": "./historyReadAhead.md",
           "line": 27
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./workUnits.md",
           "line": 28
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 29
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 30
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 31
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 32
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 33
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 34
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 35
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 36
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 37
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 38
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 39
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 40
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 41
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 42
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 43
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./intakeHistory.md",
           "line": 44
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 45
         }
       ]
     },

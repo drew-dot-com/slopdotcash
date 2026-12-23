@@ -7,7 +7,12 @@
     "./client": {
       "types": "./.vibe/declarations/src/client/index.d.vibe.ts",
       "default": "./src/client/index.vibe"
-    }
+    },
+    "./service": {
+      "types": "./.vibe/declarations/src/service.d.vibe.ts",
+      "default": "./src/service.vibe"
+    },
+    "./testing/stripe": "./test/support/stripe.ts"
   },
   "scripts": {
     "build": "vite build",
