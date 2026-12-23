@@ -96,7 +96,7 @@ effect function inNotice(name: string, author: string, site: Site) {
 }
 
 layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => {
-  it.effect('Without the card service, or with it off, every read is not on, every write is refused and nothing is stored (spec/slopbot/cardPages.md, "The site passes on only the signed-in member\'s own ID, and is plainly not on without the card service")', () => inWorld(effect {
+  it.effect(`Without the card service, or with it off, every read is not on, every write is refused and nothing is stored (spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service")`, () => inWorld(effect {
     const repo = try newRepo("notons")
     for (const mode of ["missing", "off"] as const) {
       const site = try siteWith(mode)
@@ -117,7 +117,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try read(`SELECT enabled FROM card_repositories WHERE repository_id = ${repo.repositoryId}`), [{ enabled: 1 }])
   }))
 
-  it.effect('Signed out is refused, and so is a write from another site (spec/slopbot/cardPages.md, "The site passes on only the signed-in member\'s own ID, and is plainly not on without the card service")', () => inWorld(effect {
+  it.effect(`Signed out is refused, and so is a write from another site (spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service")`, () => inWorld(effect {
     const site = try siteWith("live")
     for (const path of ["/card", "/pulls/ada/notons/1", "/repositories?repository=ada/notons"]) try same((try site.ask(path)).status, 401)
     try same((try site.ask("/card/remove", { method: "POST" })).status, 401)
@@ -125,7 +125,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same((try site.ask("/card/remove", { method: "POST", member: maintainer, origin: null })).status, 403)
   }))
 
-  it.effect('Only the author can save a card, and it is saved only once Stripe says so over the untouched bytes (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member\'s own ID, and is plainly not on without the card service")', () => inWorld(effect {
+  it.effect(`Only the author can save a card, and it is saved only once Stripe says so over the untouched bytes (spec/slopbot/cardPages.md, "The card page sends only the author of a standing ask to Stripe, and says what the service knows now"; spec/slopbot/cardPages.md, "The site passes on only the signed-in member's own ID, and is plainly not on without the card service")`, () => inWorld(effect {
     const site = try siteWith("live")
     const repo = try newRepo("author")
     const id = try newUser("anna")

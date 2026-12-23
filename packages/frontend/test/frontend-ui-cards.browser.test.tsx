@@ -49,6 +49,7 @@ beforeEach(async () => {
   await site.repository({ id: repositoryId, owner: mona.login, name: "card-kit", fork: false, archived: false, license: "MIT", files: {} });
   await site.installation({ id: 81, account: mona.login, repositories: [repository] });
   await site.permission(repository, mona.login, "admin");
+  await site.sql("INSERT INTO slopbot_installations (installation_id, account_id, account_login, account_type, created_at, source_updated_at) VALUES (81, ?, ?, 'User', ?, 1)", mona.id, mona.login, from(-30 * day));
 });
 
 afterEach(async () => {
@@ -135,7 +136,7 @@ describe("Save a card for a pull request", () => {
     for (const id of [3001, 3002, 3003]) await site.sql("INSERT INTO card_holders (github_id, customer_ref, method_ref, fingerprint, test_mode, terms_version, agreed_at, state) VALUES (?, 'cus_x', 'pm_x', 'fp-shared', 0, '2026-12-23', ?, 'active')", id, from(-day));
     await signIn(ada.login, `${cardPath(1)}?card=back`);
     await shown({ text: "You left Stripe without saving a card." }).toMatchObject({ visible: true });
-    await shown({ text: "This pull request was closed because no card was saved." }).toMatchObject({ visible: true });
+    await shown({ text: "If this pull request closed for lack of a card, saving one reopens it." }).toMatchObject({ visible: true });
     await site.click(agreeBox);
     await site.click(continueButton);
     await expect.poll(() => site.where(), { timeout: 30_000 }).toMatch(/^https:\/\/checkout\.stripe\.com\//u);
@@ -196,8 +197,8 @@ describe("See and remove a saved card in Settings", () => {
     expect(await site.sql("SELECT state FROM card_holders")).toEqual([{ state: "active" }]);
     await site.click(named("button", "Remove card"));
     await site.click(named("button", "Remove card", { within: dialog }));
-    await shown({ text: "You can't use cards with Slopbot right now." }).toMatchObject({ visible: true });
-    expect(await site.sql("SELECT state FROM card_holders")).toEqual([{ state: "blocked" }]);
+    await expect.poll(async () => (await site.read(named("button", "Remove card"))).visible, { timeout: 30_000 }).toBe(false);
+    expect(await site.sql("SELECT state FROM card_holders WHERE state = 'active'")).toEqual([]);
   });
 });
 

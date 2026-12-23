@@ -36,16 +36,13 @@ function viewOf(pull: CardPullView, returned: boolean): CardPageView {
 
 function Rule({ pull }: { pull: CardPullView }) {
   const now = useNow();
-  const closed = pull.closesAt !== null && Date.parse(pull.closesAt) <= now;
+  const closesAt = pull.closesAt !== null && Date.parse(pull.closesAt) > now ? pull.closesAt : null;
   return (
     <div className="flex flex-col gap-4">
-      {pull.closesAt === null ? null : (
-        <p>
-          {closed
-            ? "This pull request was closed because no card was saved. Saving one brings it back."
-            : `This project asks new contributors to save a card before a maintainer reviews their work. Save one by ${utc(pull.closesAt)}, or the pull request closes. You can come back later.`}
-        </p>
-      )}
+      <p>
+        This project asks new contributors to save a card before a maintainer reviews their work.{" "}
+        {closesAt === null ? "If this pull request closed for lack of a card, saving one reopens it." : `Save one by ${utc(closesAt)}, or the pull request closes. You can come back later.`}
+      </p>
       <ul className="flex list-disc flex-col gap-2 pl-5">
         <li>You pay nothing if your work is merged or used.</li>
         <li>If a maintainer closes it without using it, you pay {cardTerms.amount}.</li>
@@ -81,7 +78,7 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
             setMissing(false);
           }}
         />
-        <Label htmlFor={id} className="leading-relaxed font-normal">
+        <Label htmlFor={id} className="leading-prose">
           {cardTerms.consent}
         </Label>
       </div>
