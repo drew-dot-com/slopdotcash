@@ -5078,6 +5078,163 @@
       ]
     },
     {
+      "path": "spec/cards/charges.md",
+      "sha256": "0fe7d18732c122a38c5aa6c52b9c842603802129f99ee5c03ae604997ec8eb0a",
+      "module": "cards__charges",
+      "stories": [
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due",
+          "line": 11
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Off is inert, record writes only a note, and a key works only in its own mode",
+          "line": 17,
+          "definitions": [
+            "KeyKind",
+            "Readiness",
+            "readiness",
+            "repositoryAllowed",
+            "lawATestKeyNeverServesLive",
+            "lawTestModeWorksOnlyWhereNamed"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Consent is written before Stripe is asked, and only the author of a standing ask may save a card",
+          "line": 53,
+          "definitions": [
+            "StartAnswer",
+            "StartFacts",
+            "termsVersion",
+            "startsPerDay",
+            "startAnswer",
+            "lawOnlyTheAuthorOfAStandingAskStarts"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A card is saved from Stripe's own record, and backs at most three GitHub accounts",
+          "line": 81,
+          "definitions": [
+            "SaveFacts",
+            "accountsPerCard",
+            "savesCard",
+            "lawAFourthAccountIsRefused",
+            "lawAUsedConsentSavesNothing"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / One statement claims a charge, and it needs a fresh confirmation, a real ask and an active card of the same mode",
+          "line": 104,
+          "definitions": [
+            "ClaimFacts",
+            "dailyLimitCents",
+            "freshlyConfirmed",
+            "withinLimit",
+            "claimsCharge",
+            "lawASecondChargeIsNeverClaimed",
+            "lawAStaleConfirmationIsNeverCharged",
+            "lawTheDayNeverPassesTheLimit"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A claimed charge is looked up at Stripe before every send, and never sent blindly",
+          "line": 133,
+          "definitions": [
+            "Seen",
+            "SendStep",
+            "claimSeconds",
+            "resendSeconds",
+            "sendStep",
+            "lawNeverSentUnlessStripeHasNothing",
+            "lawAnUnreadableStripeWaits"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Waived and landed work is refunded whatever the repository does now, and a first charge on request",
+          "line": 170,
+          "definitions": [
+            "ChargeState",
+            "RefundAnswer",
+            "refundSeconds",
+            "refundsNow",
+            "refundAnswer",
+            "lawOnlyPaidMoneyGoesBack",
+            "lawOneRequestAPerson"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Stripe's notices count only with a valid signature over the exact bytes received",
+          "line": 197,
+          "definitions": [
+            "Notice",
+            "toleranceSeconds",
+            "signedInTime",
+            "afterNotice",
+            "lawADisputeStands",
+            "lawARepeatedNoticeChangesNothing",
+            "lawAPaymentIsNeverForgotten"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / A person can remove their card at any time, and records are compared with Stripe every day",
+          "line": 227,
+          "definitions": [
+            "compareSeconds",
+            "stuckSeconds",
+            "agrees",
+            "lawAPaymentWeCallFailedDiffers"
+          ]
+        },
+        {
+          "heading": "Story: Charge a saved card once for a rejected pull request, and give the money back when it is due / Samples cover each mode, answer and edge",
+          "line": 256,
+          "definitions": [
+            "listedValues",
+            "startBase",
+            "saveBase",
+            "claimBase",
+            "claimedAtValues",
+            "chargedAtValues",
+            "confirmedAtValues",
+            "signedAtValues",
+            "claimedTodayValues",
+            "nowValues",
+            "startValues",
+            "saveValues",
+            "claimValues"
+          ]
+        }
+      ],
+      "imports": [
+        "slopbot__cardGate"
+      ],
+      "references": [
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 4
+        }
+      ]
+    },
+    {
+      "path": "spec/cards/index.md",
+      "sha256": "0e24522502b184b02bedf6b02a0bba07bda7533a970585de8b20e2d4f8e26c65",
+      "module": "cards",
+      "stories": [],
+      "rules": [],
+      "imports": [],
+      "references": [
+        {
+          "target": "../slopbot/cardGate.md",
+          "line": 4
+        },
+        {
+          "target": "./charges.md",
+          "line": 6
+        }
+      ]
+    },
+    {
       "path": "spec/contracts/evmEscrow.md",
       "sha256": "92b79d4616821f11a5dea7eb3295636b59b021095cc9a46879c08cb25a12e3e5",
       "module": "contracts__evmEscrow",
@@ -18930,7 +19087,7 @@
     },
     {
       "path": "spec/index.md",
-      "sha256": "f2ec836653911d4e2b1fed06b29149d5c5e493fabbdd30b49a26062ade495af4",
+      "sha256": "712c5fc9eb0b69552e9882f84b8c73f5ab1da63dcfea2502496e92f6310b241f",
       "module": "index",
       "stories": [],
       "rules": [],
@@ -18965,32 +19122,36 @@
           "line": 20
         },
         {
-          "target": "./points/",
+          "target": "./cards/",
           "line": 21
         },
         {
-          "target": "./security/",
+          "target": "./points/",
           "line": 22
         },
         {
-          "target": "./settlement/",
+          "target": "./security/",
           "line": 23
         },
         {
-          "target": "./contracts/",
+          "target": "./settlement/",
           "line": 24
         },
         {
-          "target": "./fees/",
+          "target": "./contracts/",
           "line": 25
         },
         {
-          "target": "./operations/",
+          "target": "./fees/",
           "line": 26
         },
         {
+          "target": "./operations/",
+          "line": 27
+        },
+        {
           "target": "./app/",
-          "line": 40
+          "line": 41
         }
       ]
     },
@@ -20935,7 +21096,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "20694b111ed39fa94c744dea43e762813b8e4101264bcdbaa6e3ec4dfadbc764",
+      "sha256": "b02238027da830b4c571e4f4f82e46f8d0077054bf30120a52a4d8a555c2704d",
       "module": "operations__release",
       "stories": [
         {
@@ -20944,7 +21105,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed",
-          "line": 318
+          "line": 320
         }
       ],
       "rules": [
@@ -20996,7 +21157,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Normal releases need verified registry and GitHub collections for this environment",
-          "line": 140,
+          "line": 142,
           "definitions": [
             "canCollectData",
             "collectData",
@@ -21016,7 +21177,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / A fresh manual main release may resume discussion reads only through live revalidation",
-          "line": 216,
+          "line": 218,
           "definitions": [
             "CheckpointAttempt",
             "checkpointMaxAgeHours",
@@ -21038,7 +21199,7 @@
         },
         {
           "heading": "Story: Admit only a trusted run of the exact environment branch / Every required check binds the same source and built artifact",
-          "line": 261,
+          "line": 263,
           "definitions": [
             "canBuild",
             "build",
@@ -21057,7 +21218,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / One holder at a time: a release run or another workflow that writes the environment's data",
-          "line": 320,
+          "line": 322,
           "definitions": [
             "lockWorkflow",
             "canWorkflowTakeLock",
@@ -21077,7 +21238,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Production publishes only the current main head; staging publishes a checked ancestor and never rolls back",
-          "line": 367,
+          "line": 369,
           "definitions": [
             "ancestorOrEqual",
             "noRollback",
@@ -21113,7 +21274,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Workers publish before the static site, each only when its own release variable is enabled",
-          "line": 454,
+          "line": 456,
           "definitions": [
             "escrowOptionalSecretsAllowed",
             "lawEscrowRecoveryOnlyOnProductionSolana",
@@ -21140,7 +21301,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The submission-fee Worker publishes only its reviewed private configuration, and live mode only with every contract and the resolver key",
-          "line": 570,
+          "line": 580,
           "definitions": [
             "FeeMode",
             "SubmissionFeeConfig",
@@ -21154,7 +21315,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
-          "line": 624,
+          "line": 634,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21179,7 +21340,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 700,
+          "line": 710,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21194,7 +21355,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 742,
+          "line": 752,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21214,7 +21375,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 777,
+          "line": 787,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21229,7 +21390,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 807,
+          "line": 817,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21315,23 +21476,27 @@
         },
         {
           "target": "../points/journal.md",
-          "line": 169
+          "line": 171
         },
         {
           "target": "./releaseCoverage.md",
-          "line": 267
+          "line": 269
         },
         {
           "target": "./intakeHealth.md",
-          "line": 331
+          "line": 333
         },
         {
           "target": "../backend/blog.md",
-          "line": 467
+          "line": 469
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 484
         },
         {
           "target": "../points/retainedFreshness.md",
-          "line": 785
+          "line": 795
         }
       ]
     },
