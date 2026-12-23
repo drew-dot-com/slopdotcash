@@ -36,6 +36,32 @@ CREATE TABLE card_alerts (
   PRIMARY KEY (day, kind, mode)
 ) STRICT;
 
+CREATE TABLE card_sends (
+  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  pull_number INTEGER NOT NULL CHECK (pull_number > 0),
+  mode TEXT NOT NULL CHECK (mode IN ('test', 'live')),
+  first_sent_at TEXT NOT NULL,
+  PRIMARY KEY (repository_id, pull_number, mode)
+) STRICT;
+
+CREATE TABLE card_locks (
+  github_id INTEGER NOT NULL CHECK (github_id > 0),
+  test_mode INTEGER NOT NULL CHECK (test_mode IN (0, 1)),
+  repository_id INTEGER NOT NULL CHECK (repository_id > 0),
+  pull_number INTEGER NOT NULL CHECK (pull_number > 0),
+  PRIMARY KEY (github_id, test_mode, repository_id, pull_number)
+) STRICT;
+
+CREATE TABLE card_clears (
+  clear_id TEXT PRIMARY KEY CHECK (length(clear_id) = 36),
+  github_id INTEGER NOT NULL CHECK (github_id > 0),
+  test_mode INTEGER NOT NULL CHECK (test_mode IN (0, 1)),
+  ended_state TEXT NOT NULL CHECK (ended_state IN ('failed', 'blocked')),
+  reason TEXT NOT NULL CHECK (length(reason) BETWEEN 10 AND 500),
+  cleared_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX card_clears_person ON card_clears (github_id, cleared_at);
 CREATE INDEX card_charges_working ON card_charges (state, created_at);
 CREATE INDEX card_charges_day ON card_charges (mode, created_at);
 CREATE INDEX card_charges_payment ON card_charges (payment_ref) WHERE payment_ref IS NOT NULL;

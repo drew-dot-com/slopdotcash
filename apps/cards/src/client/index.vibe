@@ -2,7 +2,7 @@
 import type { Fetcher } from "@repo/platform/bindings"
 import { type ServiceClient, serviceClient } from "@repo/platform/binding"
 import type { Route } from "@repo/platform/route"
-import { type AskQuery, type PersonQuery, type StartInput, askRoute, cardsOrigin, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
+import { type AskQuery, type ClearInput, type PersonQuery, type StartInput, askRoute, cardsOrigin, clearRoute, readRoute, refundRoute, removeRoute, startRoute } from "./contract.schema.vibe"
 
 export * from "./contract.schema.vibe"
 
@@ -20,6 +20,7 @@ export function cardService(fetcher: Fetcher) {
     read: calling<typeof PersonQuery.Type, typeof readRoute.answer.Type>(client, readRoute),
     remove: calling<typeof PersonQuery.Type, typeof removeRoute.answer.Type>(client, removeRoute),
     refund: calling<typeof PersonQuery.Type, typeof refundRoute.answer.Type>(client, refundRoute),
+    clear: calling<typeof ClearInput.Type, typeof clearRoute.answer.Type>(client, clearRoute),
   }
 }
 

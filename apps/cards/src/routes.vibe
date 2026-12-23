@@ -1,11 +1,11 @@
 // spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
 import { first, rows, sql } from "@repo/platform/d1"
 import { Refused, handle, handleRaw, json, refuse, requestBytes } from "@repo/platform/http"
-import { type CardAnswer, askRoute, cardsOrigin, noticeRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
+import { type CardAnswer, askRoute, cardsOrigin, clearRoute, noticeRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
 import { firstRefund, requestRefund } from "./charges.vibe"
 import { CardServiceMisconfigured, CardSettings } from "./config.vibe"
 import { receiveNotice } from "./notices.vibe"
-import { readAsk, removeCard, startSaving } from "./saving.vibe"
+import { clearAccount, readAsk, removeCard, startSaving } from "./saving.vibe"
 import { CardDeclined, StripeRefused, StripeUnavailable } from "./stripe.vibe"
 
 schema HolderRow { readonly state: "active" | "failed" | "blocked" | "removed"; readonly terms_version: string; readonly agreed_at: string }
@@ -60,6 +60,7 @@ export const cardRoutes = Layer.mergeAll(
   handle(readRoute, ({ body }) => internal(readCard(body.githubId))),
   handle(removeRoute, ({ body }) => internal(removeCard(body.githubId))),
   handle(refundRoute, ({ body }) => internal(askedRefund(body.githubId))),
+  handle(clearRoute, ({ body }) => internal(clearAccount(body.githubId, body.reason))),
   handleRaw(noticeRoute, () => internal(effect {
     const signature = (try HttpServerRequest.HttpServerRequest).headers["stripe-signature"]
     return json(try receiveNotice(try requestBytes(noticeRoute.limitKib * 1024), signature))

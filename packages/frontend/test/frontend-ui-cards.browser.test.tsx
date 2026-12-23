@@ -221,7 +221,7 @@ describe("See and remove a saved card in Settings", () => {
     await site.click(named("button", "Remove card"));
     const dialog = named("alertdialog", "Remove your card?");
     await shown(dialog).toMatchObject({ visible: true });
-    await shown({ text: "you can't use cards with Slopbot again until Slop Cash clears it by hand", within: dialog }).toMatchObject({ visible: true });
+    await shown({ text: "you can't use cards with Slopbot again unless every one of those rejections is withdrawn, or Slop Cash clears it", within: dialog }).toMatchObject({ visible: true });
     await picture("settings-remove");
     await site.click(named("button", "Keep card"));
     expect(await site.sql("SELECT state FROM card_holders")).toEqual([{ state: "active" }]);
@@ -239,7 +239,7 @@ describe("Run the card gate on a repository", () => {
     await gate();
     await ask(1, ada);
     await site.permission(repository, eve.login, "read");
-    await site.allow("403");
+    await site.allow("404");
     await signIn(eve.login, setupPath);
     await shown(named("button", "Retry")).toMatchObject({ visible: true });
     expect(await site.read({ text: ada.login })).toMatchObject({ visible: false });

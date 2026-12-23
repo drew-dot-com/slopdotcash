@@ -6,7 +6,7 @@ import type { ReviewJob } from "../jobs/job.vibe"
 import { exemptionOf } from "../routing/facts.vibe"
 import { cardRepositoryFacts, coversRepository } from "./gate.vibe"
 import { readCardPull } from "./github.vibe"
-import { currentCardMode } from "./mode.vibe"
+import { currentCardMode, servesRepository } from "./mode.vibe"
 import { activeHolder, askRow, askViewOf, cardRepository } from "./store.vibe"
 
 effect function reviewablePull(pull: PullRef) {
@@ -18,7 +18,7 @@ effect function reviewablePull(pull: PullRef) {
   if (read === undefined || read.user === null) return undefined
   const { owner, name, private: hidden } = read.base.repo
   const target: PullRef = { ...pull, owner: owner.login, repo: name }
-  const authorized = cardAuthorized(mode, repository.enabled === 1, try cardRepositoryFacts(target, owner.id, hidden)) && try coversRepository(target)
+  const authorized = cardAuthorized(mode, try servesRepository(pull.repositoryId, mode), repository.enabled === 1, try cardRepositoryFacts(target, owner.id, hidden)) && try coversRepository(target)
   const view = {
     mode,
     authorized,

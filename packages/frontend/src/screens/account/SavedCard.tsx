@@ -65,8 +65,8 @@ function RemoveCard({ runtime, githubId, notices, onRemoved }: { runtime: PageRu
     >
       <p>
         {notices > 0
-          ? `You have ${notices === 1 ? "a pull request" : `${String(notices)} pull requests`} in a ${String(cardTerms.noticeDays)}-day notice. If you remove your card now, you can't use cards with Slopbot again until Slop Cash clears it by hand.`
-          : `Your open pull requests on projects that ask for a card may close. Removing a card during a ${String(cardTerms.noticeDays)}-day notice stops you using cards with Slopbot until Slop Cash clears it.`}
+          ? `You have ${notices === 1 ? "a pull request" : `${String(notices)} pull requests`} in a ${String(cardTerms.noticeDays)}-day notice. If you remove your card now, you can't use cards with Slopbot again unless every one of those rejections is withdrawn, or Slop Cash clears it.`
+          : `Your open pull requests on projects that ask for a card will be asked for one again, with a new 24 hours. Removing a card during a ${String(cardTerms.noticeDays)}-day notice stops you using cards with Slopbot until that rejection is withdrawn or Slop Cash clears it.`}
       </p>
     </ConfirmDialog>
   );

@@ -16,7 +16,7 @@ schema PullRow {
   readonly due_at: string | null
   readonly charge: StoredCharge | null
 }
-schema PersonRow { readonly github_id: number; readonly added_at: string; readonly login: string | null }
+schema PersonRow { readonly github_id: number; readonly added_at: string; readonly login: string }
 schema NoticeRow { readonly owner: string; readonly repo: string; readonly pull_number: number; readonly due_at: string; readonly noticed: number }
 
 const recentPulls = 50
@@ -63,8 +63,7 @@ export effect function setupPull(pull: PullKey) {
 }
 
 export effect function trustedPeople(repositoryId: number) {
-  const found = try rows(PersonRow, sql`SELECT t.github_id, t.added_at, (SELECT a.author_login FROM card_asks a WHERE a.repository_id = t.repository_id AND a.author_id = t.github_id ORDER BY a.asked_at DESC LIMIT 1) AS login
-    FROM card_trusted t WHERE t.repository_id = ${repositoryId} ORDER BY t.added_at, t.github_id`)
+  const found = try rows(PersonRow, sql`SELECT t.github_id, t.added_at, t.login FROM card_trusted t WHERE t.repository_id = ${repositoryId} ORDER BY t.added_at, t.github_id`)
   return found.map((row) => ({ githubId: row.github_id, addedAt: row.added_at, login: row.login }))
 }
 

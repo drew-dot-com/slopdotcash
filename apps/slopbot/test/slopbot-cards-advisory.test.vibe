@@ -126,7 +126,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const removed = try carded("cardgone", "gus")
     try write(`UPDATE card_holders SET state = 'removed' WHERE github_id = ${removed.id}`)
     const trusted = try carded("trustedlater", "tom")
-    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, trusted.id, true)
+    try setTrusted(actor, { repository: trusted.repo.path, repositoryId: trusted.repo.repositoryId }, { id: trusted.id, login: "friend" }, true)
     const off = try carded("gateoff", "oda")
     try turnOffCards(actor, { repository: off.repo.path, repositoryId: off.repo.repositoryId })
     const hidden = try carded("wentprivate", "pam")

@@ -23,8 +23,8 @@ When it is off Slopbot reads and writes none of these tables and queues no
 card job. In record mode it notes what it would ask and what it would confirm,
 and writes nothing to GitHub. An ask belongs to the mode that made it: a
 recorded ask has no close time and no comment, and only record mode acts on
-it; only test and live act on an ask that was really made. Each ask's row names its
-mode.
+it; test and live act only on an ask made in their own mode. Each ask's row names its
+mode, and asks of another mode do not count toward a person's five.
 
 `paused` is the emergency stop. Slopbot then asks for nothing, closes nothing,
 saves nothing and confirms nothing. Waive and trust still work as they do live,
@@ -49,7 +49,9 @@ be public, covered by an active installation that includes this repository,
 owned by an unrestricted account, and neither registered as a Slop project under its permanent ID or
 path nor enrolled for the gate-only deposit. Each job reads these again, so a
 repository that turns the gate off, removes Slopbot, goes private or registers
-a project stops being asked and nothing more is confirmed there. A public
+a project stops being asked and nothing more is confirmed there. So does one that
+leaves the list the card service serves. A list that cannot be read stops
+everything, as off does. A public
 repository can be read without Slopbot, so each job asks GitHub which
 installation covers this repository; one that Slopbot was removed from is not
 covered by an installation that stays on others. Turning the gate off ends
@@ -69,8 +71,8 @@ pure def repositoryServed(mode: CardMode, listed: int, named: bool): bool =
   else true
 pure def cardEligible(repo: CardRepository): bool =
   not(repo.registered) and not(repo.depositGate) and repo.installed and repo.publicRepo and not(repo.ownerRestricted)
-pure def cardAuthorized(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
-  gateRuns(mode) and turnedOn and cardEligible(repo)
+pure def cardAuthorized(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
+  gateRuns(mode) and offered and turnedOn and cardEligible(repo)
 pure def enableOutcome(access: Fact, offered: bool, repo: CardRepository): EnableOutcome =
   if (access == FactUnknown) AccessUnread
   else if (access == FactNo) NoWriteAccess
@@ -78,14 +80,15 @@ pure def enableOutcome(access: Fact, offered: bool, repo: CardRepository): Enabl
   else if (repo.registered or repo.depositGate) HasProject
   else if (not(cardEligible(repo))) NotEligible
   else Enabled
-pure def lawOffAuthorizesNothing(turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardOff, turnedOn, repo))
-pure def lawPausedAuthorizesNothing(turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardPaused, turnedOn, repo))
+pure def lawOffAuthorizesNothing(offered: bool, turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardOff, offered, turnedOn, repo))
+pure def lawPausedAuthorizesNothing(offered: bool, turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(CardPaused, offered, turnedOn, repo))
+pure def lawARepositoryOffTheListStops(mode: CardMode, turnedOn: bool, repo: CardRepository): bool = not(cardAuthorized(mode, false, turnedOn, repo))
 pure def lawEnablingNeedsWriteAccess(access: Fact, offered: bool, repo: CardRepository): bool =
   enableOutcome(access, offered, repo) == Enabled implies (access == FactYes and offered and cardEligible(repo))
-pure def lawAProjectNeverUsesCards(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
-  repo.registered implies not(cardAuthorized(mode, turnedOn, repo))
-pure def lawAPrivateRepositoryNeverUsesCards(mode: CardMode, turnedOn: bool, repo: CardRepository): bool =
-  not(repo.publicRepo) implies not(cardAuthorized(mode, turnedOn, repo))
+pure def lawAProjectNeverUsesCards(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
+  repo.registered implies not(cardAuthorized(mode, offered, turnedOn, repo))
+pure def lawAPrivateRepositoryNeverUsesCards(mode: CardMode, offered: bool, turnedOn: bool, repo: CardRepository): bool =
+  not(repo.publicRepo) implies not(cardAuthorized(mode, offered, turnedOn, repo))
 ```
 
 ### Only a new contributor's new pull request is asked, and at most five undecided ones a person
@@ -110,11 +113,11 @@ saved.
 type Standing = Newcomer | Excused | StandingUnknown
 type AuthorFacts = { bot: bool, trusted: bool, insider: Fact, mergedBefore: Fact }
 type AskState = NoAsk | Asked | Carded | ClosedForCard | Settled
-type AskView = { state: AskState, made: bool, askedAt: int, closeAt: int }
+type AskView = { state: AskState, mode: CardMode, askedAt: int, closeAt: int }
 type AskFacts = { mode: CardMode, authorized: bool, enabledSince: int, openedAt: int, draft: bool,
   standing: Standing, holder: bool, undecided: int, waived: bool, reopenedByAuthor: bool, now: int }
 type OpenStep = LeaveOpen | RecordAsk | AskForCard | NoteSavedCard | RefuseOverLimit | MarkCarded | TakeAskBack
-  | CloseWithoutCard | AskAgain
+  | CloseWithoutCard | AskAgain | AskCardAgain
 pure val daySeconds = 86400
 pure val cardCloseSeconds = 86400
 pure val noticeSeconds = 259200
@@ -128,7 +131,7 @@ pure def standingOf(author: AuthorFacts): Standing =
   else if (author.insider == FactUnknown or author.mergedBefore == FactUnknown) StandingUnknown
   else Newcomer
 pure def belongsTo(mode: CardMode, ask: AskView): bool =
-  gateRuns(mode) and ask.made == (mode != CardRecord)
+  gateRuns(mode) and ask.mode == mode
 pure def stillUndecided(ask: AskView, now: int): bool = now < ask.askedAt + undecidedSeconds
 pure def asksFor(facts: AskFacts): bool =
   gateRuns(facts.mode) and facts.authorized and not(facts.draft) and not(facts.waived) and facts.standing == Newcomer
@@ -161,12 +164,24 @@ closed is one whose answer was lost, so it counts as closed for want of a card
 and a saved card reopens it. One closed for want of a card is reopened when
 its author was excused or a maintainer waived it.
 
+A saved card has to stay saved. When a person removes their card, or it stops
+working, each of their pull requests that is still undecided is asked again
+within minutes, draft or not: a new 24 hours, the first comment and the first
+label. An author who no longer needs a card is let off instead. In record mode
+there is no card to lose.
+
 ```quint
 pure def olderThanGate(facts: AskFacts): bool = facts.openedAt <= facts.enabledSince
+pure def cardedStep(ask: AskView, facts: AskFacts): OpenStep =
+  if (facts.mode == CardRecord or facts.holder or not(stillUndecided(ask, facts.now))) LeaveOpen
+  else if (not(facts.authorized) or facts.standing == Excused or facts.waived or olderThanGate(facts)) TakeAskBack
+  else if (facts.standing == Newcomer) AskCardAgain
+  else LeaveOpen
 pure def openStep(ask: AskView, facts: AskFacts): OpenStep =
   if (not(gateRuns(facts.mode))) LeaveOpen
   else if (ask.state == NoAsk) firstStep(facts)
-  else if (not(belongsTo(facts.mode, ask)) or ask.state == Carded) LeaveOpen
+  else if (not(belongsTo(facts.mode, ask))) LeaveOpen
+  else if (ask.state == Carded) cardedStep(ask, facts)
   else if (ask.state == Settled) resumeStep(ask, facts)
   else if (not(facts.authorized) or facts.standing == Excused or facts.waived or olderThanGate(facts)) TakeAskBack
   else if (facts.holder and facts.undecided < undecidedLimit and stillUndecided(ask, facts.now)) MarkCarded
@@ -177,10 +192,15 @@ pure def lawOnlyANewcomerIsAsked(ask: AskView, facts: AskFacts): bool =
     (facts.authorized and facts.standing == Newcomer and not(facts.draft) and not(facts.waived) and facts.openedAt > facts.enabledSince)
 pure def lawOffChangesNothing(ask: AskView, facts: AskFacts): bool = not(gateRuns(facts.mode)) implies openStep(ask, facts) == LeaveOpen
 pure def lawRecordWritesNothingToGithub(ask: AskView, facts: AskFacts): bool =
-  (facts.mode == CardRecord and not(ask.made)) implies Set(LeaveOpen, RecordAsk, MarkCarded, TakeAskBack, CloseWithoutCard).contains(openStep(ask, facts))
+  facts.mode == CardRecord implies Set(LeaveOpen, RecordAsk, MarkCarded, TakeAskBack, CloseWithoutCard).contains(openStep(ask, facts))
 pure def lawTheSixthIsRefused(ask: AskView, facts: AskFacts): bool =
   facts.undecided >= undecidedLimit implies
     not(Set(RecordAsk, AskForCard, NoteSavedCard, MarkCarded, AskAgain).contains(openStep(ask, facts)))
+pure def lawASavedCardIsNotAskedForAgain(ask: AskView, facts: AskFacts): bool =
+  (ask.state == Carded and facts.holder) implies openStep(ask, facts) == LeaveOpen
+pure def lawALostCardIsAskedForAgain(ask: AskView, facts: AskFacts): bool =
+  openStep(ask, facts) == AskCardAgain implies
+    (ask.state == Carded and not(facts.holder) and facts.authorized and facts.standing == Newcomer and not(facts.waived))
 pure def lawClosesOnlyAStandingAskAfterADay(ask: AskView, facts: AskFacts): bool =
   openStep(ask, facts) == CloseWithoutCard implies (ask.state == Asked and facts.now >= ask.closeAt and not(facts.waived) and facts.openedAt > facts.enabledSince)
 pure def lawAReopenAfterTheCloseStands(ask: AskView, facts: AskFacts): bool =
@@ -211,7 +231,7 @@ The review never closes, labels, penalizes, scores or sizes the pull request.
 ```quint
 type ReviewFacts = { mode: CardMode, authorized: bool, holder: bool, sameAuthor: bool, open: bool, draft: bool }
 pure def reviewsCarded(ask: AskView, view: ReviewFacts): bool =
-  ask.made and belongsTo(view.mode, ask) and ask.state == Carded and view.authorized and view.holder and view.sameAuthor
+  view.mode != CardRecord and belongsTo(view.mode, ask) and ask.state == Carded and view.authorized and view.holder and view.sameAuthor
     and view.open and not(view.draft)
 pure def lawNoCardNoReview(ask: AskView, view: ReviewFacts): bool =
   (ask.state != Carded or not(view.holder)) implies not(reviewsCarded(ask, view))
@@ -330,35 +350,40 @@ uncharged rejections at once. A confirmation is good for fifteen minutes, so a
 reopen whose webhook was lost is charged only in that time. Until the card
 service has recorded a charge, a confirmed rejection, like one with a missing
 answer, is read again every six hours for two days and then once a day. A
-confirmed one whose author has no working card is left alone, since nothing
-can charge it. Thirty days after the close an unanswered rejection ends
+rejection whose author has no working card when its notice ends, or at any later
+look, ends expired and is never charged, so a card saved afterwards pays
+nothing for it. Thirty days after the close an unanswered rejection ends
 unclear, and one that was confirmed but never charged ends expired.
 
 Queueing a check moves its next look an hour on, so a read that always fails
 is tried once an hour, not on every run, and the check proves by that time
 that it still holds the turn. An uncharged rejection that no check could
 finish within a day of the thirty is ended by the five-minute run itself. A
-pull request that was reopened ends the notice, and closing it again starts a
-new one, unless that close comes 30 days or more after the ask, which ends
+pull request that was reopened ends the notice, also while its charge is being
+sent: a charge Stripe has not made is then dropped, and one it has made goes
+back. A charge that was already paid stands. Closing the pull request again starts a
+new notice, unless that close comes 30 days or more after the ask, which ends
 expired. Once a notice no longer applies its comment is rewritten so it names
 no charge date. A repository that lost Slopbot or turned the gate off, and an
 author whose account is gone, end unclear. Reads use the permanent repository
-ID, so a rename changes nothing. A later merge marks it landed, even after a
+ID, so a rename changes nothing; the new name is kept only while the
+repository is public. A later merge marks it landed, even after a
 charge.
 
 ```quint
 type Rejection = { askedAt: int, noticed: bool, closedAt: int, noticeEnds: int, confirmed: bool }
 type RecheckFacts = { readable: bool, authorized: bool, sameAuthor: bool, standing: Standing, waived: Fact, open: bool,
-  merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, now: int }
+  merged: bool, closer: Closer, landed: Fact, tooLong: bool, closedAt: int, holder: bool, now: int }
 type RecheckStep = LookAgain | RestartNotice | EndReopened | EndLanded | EndWaived | EndUnclear | EndExpired
   | ConfirmRejection
 pure val confirmationSeconds = 900
 pure val soonSeconds = 172800
 pure val soonLookSeconds = 21600
 pure val strandedSeconds = 2678400
+pure def lapsed(rejection: Rejection, holder: bool, now: int): bool = rejection.noticed and now >= rejection.noticeEnds and not(holder)
 pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   val over = seen.now >= rejection.closedAt + undecidedSeconds
-  if (not(seen.readable)) (if (over) EndUnclear else LookAgain)
+  if (not(seen.readable)) (if (over) EndUnclear else if (lapsed(rejection, seen.holder, seen.now)) EndExpired else LookAgain)
   else if (seen.merged) EndLanded
   else if (seen.waived == FactYes) EndWaived
   else if (not(seen.authorized) or not(seen.sameAuthor) or seen.standing == Excused) EndUnclear
@@ -368,6 +393,7 @@ pure def recheckStep(rejection: Rejection, seen: RecheckFacts): RecheckStep =
   else if (seen.tooLong) EndUnclear
   else if (seen.closedAt >= rejection.askedAt + undecidedSeconds) EndExpired
   else if (over) (if (rejection.confirmed) EndExpired else EndUnclear)
+  else if (lapsed(rejection, seen.holder, seen.now) and seen.closedAt == rejection.closedAt) EndExpired
   else if (seen.closer == CloserUnknown or seen.landed == FactUnknown) LookAgain
   else if (not(rejection.noticed) or seen.closedAt != rejection.closedAt) RestartNotice
   else if (seen.now < rejection.noticeEnds or seen.standing == StandingUnknown or seen.waived == FactUnknown) LookAgain
@@ -389,6 +415,8 @@ pure def lawConfirmsOnlyACertainRejection(rejection: Rejection, seen: RecheckFac
       and seen.landed == FactNo and rejection.noticed and seen.closedAt == rejection.closedAt and seen.now >= rejection.noticeEnds
       and seen.now < rejection.closedAt + undecidedSeconds and seen.closedAt < rejection.askedAt + undecidedSeconds
       and seen.standing == Newcomer and seen.waived == FactNo)
+pure def lawNoCardAtTheEndIsNeverCharged(rejection: Rejection, seen: RecheckFacts): bool =
+  not(seen.holder) implies recheckStep(rejection, seen) != ConfirmRejection
 pure def lawAMissingAnswerNeverConfirms(rejection: Rejection, seen: RecheckFacts): bool =
   (not(seen.readable) or seen.closer == CloserUnknown or seen.landed == FactUnknown or seen.waived == FactUnknown
     or seen.standing == StandingUnknown) implies recheckStep(rejection, seen) != ConfirmRejection
@@ -413,12 +441,15 @@ again.
 ```quint
 type CommandStep = RunCommand | IgnoreCommand | RetryCommand
 type RejectionMark = Pending | Confirmed | Waived | Reopened | Landed | Unclear | Expired
+type ChargeHeld = NotClaimed | BeingSent | Decided
 pure def commandStep(waiving: bool, authorized: bool, access: Fact): CommandStep =
   if ((not(waiving) and not(authorized)) or access == FactNo) IgnoreCommand
   else if (access == FactUnknown) RetryCommand
   else RunCommand
 pure def mayNotice(mark: RejectionMark): bool = mark == Pending or mark == Reopened or mark == Confirmed
 pure def mayConfirm(mark: RejectionMark): bool = mark == Pending or mark == Confirmed
+pure def reopenEnds(mark: RejectionMark, charge: ChargeHeld): bool = mayConfirm(mark) and charge != Decided
+pure def lawAReopenStopsAChargeNotYetMade(mark: RejectionMark): bool = mayConfirm(mark) implies reopenEnds(mark, BeingSent)
 pure def lawOnlyAMaintainerCommands(waiving: bool, authorized: bool, access: Fact): bool =
   commandStep(waiving, authorized, access) == RunCommand implies ((waiving or authorized) and access == FactYes)
 pure def lawAMaintainerCanAlwaysWaive(authorized: bool): bool = commandStep(true, authorized, FactYes) == RunCommand
@@ -470,10 +501,11 @@ pure val authorBase: AuthorFacts = { bot: false, trusted: false, insider: FactNo
 pure val authorValues = Set(authorBase, { ...authorBase, bot: true }, { ...authorBase, trusted: true },
   { ...authorBase, insider: FactYes }, { ...authorBase, insider: FactUnknown }, { ...authorBase, mergedBefore: FactYes },
   { ...authorBase, mergedBefore: FactUnknown })
-pure val askBase: AskView = { state: Asked, made: true, askedAt: 1000000, closeAt: 1086400 }
-pure val askValues = Set(askBase, { ...askBase, state: NoAsk, made: false, askedAt: 0, closeAt: 0 }, { ...askBase, state: Carded },
+pure val askBase: AskView = { state: Asked, mode: CardLive, askedAt: 1000000, closeAt: 1086400 }
+pure val askValues = Set(askBase, { ...askBase, state: NoAsk, mode: CardOff, askedAt: 0, closeAt: 0 }, { ...askBase, state: Carded },
   { ...askBase, state: ClosedForCard }, { ...askBase, state: Settled },
-  { ...askBase, state: Carded, made: false, closeAt: 0 }, { ...askBase, state: Settled, made: false, closeAt: 0 })
+  { ...askBase, state: Carded, mode: CardTest },
+  { ...askBase, state: Carded, mode: CardRecord, closeAt: 0 }, { ...askBase, state: Settled, mode: CardRecord, closeAt: 0 })
 pure val askFactsBase: AskFacts = { mode: CardLive, authorized: true, enabledSince: 1000, openedAt: 999000, draft: false,
   standing: Newcomer, holder: false, undecided: 0, waived: false, reopenedByAuthor: false, now: 1000600 }
 pure val factsValues = Set(askFactsBase, { ...askFactsBase, mode: CardOff }, { ...askFactsBase, mode: CardPaused }, { ...askFactsBase, mode: CardRecord },
@@ -493,8 +525,9 @@ pure val closedValues = Set(closeBase, { ...closeBase, merged: true }, { ...clos
   { ...closeBase, closedAt: 3592000 })
 pure val recheckBase: RecheckFacts = { readable: true, authorized: true, sameAuthor: true, standing: Newcomer,
   waived: FactNo, open: false, merged: false,
-  closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, now: 1459200 }
+  closer: CloserMaintainer, landed: FactNo, tooLong: false, closedAt: 1200000, holder: true, now: 1459200 }
 pure val seenValues = Set(recheckBase, { ...recheckBase, readable: false }, { ...recheckBase, authorized: false },
+  { ...recheckBase, holder: false }, { ...recheckBase, holder: false, readable: false }, { ...recheckBase, holder: false, now: 1459199 },
   { ...recheckBase, sameAuthor: false }, { ...recheckBase, standing: Excused }, { ...recheckBase, standing: StandingUnknown },
   { ...recheckBase, waived: FactYes }, { ...recheckBase, waived: FactUnknown }, { ...recheckBase, open: true }, { ...recheckBase, merged: true },
   { ...recheckBase, closer: CloserUnknown }, { ...recheckBase, closer: CloserBot }, { ...recheckBase, landed: FactYes },

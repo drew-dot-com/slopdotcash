@@ -54,13 +54,16 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
   it.effect(`Each ask's row names the mode it was made in (spec/slopbot/cardGate.md, "The gate runs only on an enabled public repository with no Slop project")`, () => inWorld(effect {
     const { world } = try CardWorld
     for (const [mode, name] of [["CardRecord", "record"], ["CardTest", "test"], ["CardLive", "live"]] as const) {
+      world.pilot = []
       const repo = try newRepo(`mode-${name}`)
       try newUser(`author-${name}`)
       world.mode = mode
+      world.pilot = mode === "CardTest" ? [repo.repositoryId] : []
       const number = try newPull(repo, `author-${name}`, name)
       try check(repo, number)
       try same(try read(`SELECT mode FROM card_asks WHERE repository_id = ${repo.repositoryId}`), [{ mode: name }])
     }
+    world.pilot = []
     world.mode = "CardLive"
   }))
 

@@ -39,3 +39,12 @@ export function stripeNotice(path: string, body: Uint8Array<ArrayBuffer>, signat
 export async function answerOf(response: Response): Promise<{ readonly status: number; readonly body: Record<string, unknown> }> {
   return { status: response.status, body: await response.json() as Record<string, unknown> };
 }
+
+/** @throws {never} */
+export function operatorRequest(path: string, body: unknown, token?: string, method = "POST"): Request {
+  return new Request(`https://slop.cash${path}`, {
+    method,
+    headers: { "content-type": "application/json", ...(token === undefined ? {} : { authorization: `Bearer ${token}` }) },
+    ...(method === "GET" ? {} : { body: JSON.stringify(body) }),
+  });
+}

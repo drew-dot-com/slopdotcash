@@ -44,7 +44,7 @@ export const pullWords: Readonly<Record<CardRepositoryView["pulls"][number]["sho
   ChargePaid: `${cardTerms.amount} charged`,
   ChargeFailed: "Charge failed",
   ChargeDisputed: "Charge disputed",
-  RefundComing: "Waived, refund on its way",
+  RefundComing: "Refund on its way",
   ChargeRefunded: "Refunded",
   ChargeWaived: "Waived",
   ChargeNoted: "Noted, nothing charged",

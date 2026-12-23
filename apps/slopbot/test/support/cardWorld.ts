@@ -155,8 +155,8 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.renameRepo(repo.path, name);
     },
     /** @throws {never} */
-    hide(repo: CardRepo): void {
-      Object.assign(world.repo(repo.path), { private: true });
+    hide(repo: CardRepo, hidden = true): void {
+      Object.assign(world.repo(repo.path), { private: hidden });
     },
     /** @throws {never} */
     deleteAuthor(repo: CardRepo, number: number): void {
