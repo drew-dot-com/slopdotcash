@@ -15,6 +15,9 @@ card service is a separate Worker that alone holds the payment key and writes
 never charges, and the card service charges only a rejection confirmed under an
 hour ago whose ask carries a comment.
 
+Operator decision, 23 December 2026: Slopbot's advisory review runs once a
+contributor's card is saved, inside the limits every review has.
+
 `CARD_MODE` is `off`, `record`, `test` or `live`, and any other value is off.
 When it is off Slopbot reads and writes none of these tables and queues no
 card job. In record mode it notes what it would ask and what it would confirm,
@@ -167,6 +170,37 @@ pure def lawAReopenAfterTheCloseStands(ask: AskView, facts: AskFacts): bool =
 pure def lawUnknownStandingIsNotAsked(author: AuthorFacts): bool =
   standingOf(author) == Newcomer implies
     (author.insider == FactNo and author.mergedBefore == FactNo and not(author.bot) and not(author.trusted))
+```
+
+### A saved card brings the advisory review, and the review changes nothing else
+
+A pull request whose ask is carded, whose author still has a working card and
+which is open and ready is reviewed in the test and live modes: once its card is
+saved, and again for a later push, a reopen or a draft made ready. The review is
+the one a repository without a project already has. It takes the same bounded
+input as untrusted text, the same [monthly cap](./reviewCap.md), claim and
+provider limits, and an item reviewed at its revision and policy is not reviewed
+again. Everything that authorizes it is read again before each model call and
+before the comment is written.
+
+Nobody without an ask is reviewed here: with no project and no deposit, no other
+rule reviews an author the gate excuses. A carded author who gained write access
+or membership is reviewed only when the repository's own Slopbot settings ask for
+that. The comment is Slopbot's one review comment. It names no category, says it
+is advisory, offers no appeal, since only a project has them, and links nowhere.
+The review never closes, labels, penalizes, scores or sizes the pull request.
+
+```quint
+type ReviewFacts = { mode: CardMode, authorized: bool, holder: bool, sameAuthor: bool, open: bool, draft: bool }
+pure def reviewsCarded(ask: AskView, view: ReviewFacts): bool =
+  ask.made and belongsTo(view.mode, ask) and ask.state == Carded and view.authorized and view.holder and view.sameAuthor
+    and view.open and not(view.draft)
+pure def lawNoCardNoReview(ask: AskView, view: ReviewFacts): bool =
+  (ask.state != Carded or not(view.holder)) implies not(reviewsCarded(ask, view))
+pure def lawOffAndRecordReviewNothing(ask: AskView, view: ReviewFacts): bool =
+  Set(CardOff, CardRecord).contains(view.mode) implies not(reviewsCarded(ask, view))
+pure def lawOnlyAnAuthorizedOpenPullIsReviewed(ask: AskView, view: ReviewFacts): bool =
+  reviewsCarded(ask, view) implies (view.authorized and view.open and not(view.draft))
 ```
 
 ### A close counts as a rejection only when someone with write access closed carded work that did not land
@@ -330,9 +364,42 @@ pure def lawAWaivedRejectionStays(mark: RejectionMark): bool =
   mark == Waived implies (not(mayNotice(mark)) and not(mayConfirm(mark)))
 ```
 
+### A charged rejection is read for a lost waive once a day for a week
+
+The delivery of a `/slopbot waive` comment can be lost after the card service
+recorded its charge. For seven days after the charge row was made, Slopbot reads
+the pull request's comments again: within an hour of the charge, then daily, and a
+last time when the seven days end. A waive from an account with write access marks
+the rejection waived, and the card service refunds what was paid. A pull
+request, comments or a permission that cannot be read is tried again an hour
+later. The gate being
+off, or the repository private, does not stop these reads. In the off and record
+modes there are none.
+
+```quint
+pure val waiveLookSeconds = 604800
+pure def lastWaiveLook(chargedAt: int): int = chargedAt + waiveLookSeconds
+pure def waiveLookDue(chargedAt: int, dueAt: int, now: int): bool = dueAt <= now and dueAt <= lastWaiveLook(chargedAt)
+pure def nextWaiveLook(chargedAt: int, now: int, found: Fact): int =
+  val later = now + (if (found == FactUnknown) recheckSeconds else daySeconds)
+  if (now < lastWaiveLook(chargedAt) and later > lastWaiveLook(chargedAt)) lastWaiveLook(chargedAt) else later
+pure def lawTheWeekEndsWithALook(chargedAt: int, now: int, found: Fact): bool =
+  now < lastWaiveLook(chargedAt) implies
+    (nextWaiveLook(chargedAt, now, found) > now and waiveLookDue(chargedAt, nextWaiveLook(chargedAt, now, found), lastWaiveLook(chargedAt)))
+pure def lawNoLookAfterTheWeek(chargedAt: int, now: int, found: Fact): bool =
+  now >= lastWaiveLook(chargedAt) implies not(waiveLookDue(chargedAt, nextWaiveLook(chargedAt, now, found), now + waiveLookSeconds))
+```
+
 ### Samples cover each mode, ask and answer
 
 ```quint
+pure val viewBase: ReviewFacts = { mode: CardLive, authorized: true, holder: true, sameAuthor: true, open: true, draft: false }
+pure val viewValues = Set(viewBase, { ...viewBase, mode: CardOff }, { ...viewBase, mode: CardRecord }, { ...viewBase, mode: CardTest },
+  { ...viewBase, authorized: false }, { ...viewBase, holder: false }, { ...viewBase, sameAuthor: false }, { ...viewBase, open: false },
+  { ...viewBase, draft: true })
+pure val chargedAtValues = Set(1000000)
+pure val nowValues = Set(1000000, 1003600, 1086400, 1600000, 1604799, 1604800, 1700000)
+pure val foundValues = Set(FactYes, FactNo, FactUnknown)
 pure val repoBase: CardRepository = { registered: false, depositGate: false, installed: true, publicRepo: true,
   ownerRestricted: false }
 pure val repoValues = Set(repoBase, { ...repoBase, registered: true }, { ...repoBase, depositGate: true },

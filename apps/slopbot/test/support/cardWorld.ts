@@ -115,6 +115,16 @@ export function cardGitHub(now: () => number, ownerId: number, maintainerId: num
       world.setBranch(repo.path, "main", world.pull(repo.path, number).headSha);
     },
     /** @throws {never} */
+    push(repo: CardRepo, number: number, message: string): void {
+      const pull = world.pull(repo.path, number);
+      const headSha = world.addCommit(repo.path, { branch: pull.headRef, parents: [pull.headSha], message, author: pull.author.login, files: { "more.txt": message } });
+      Object.assign(pull, { headSha, commits: [...pull.commits, headSha] });
+    },
+    /** @throws {never} */
+    toDraft(repo: CardRepo, number: number): void {
+      Object.assign(world.pull(repo.path, number), { draft: true });
+    },
+    /** @throws {never} */
     permission(repo: CardRepo, login: string, permission: Permission): void {
       world.setPermission(repo.path, login, permission);
     },

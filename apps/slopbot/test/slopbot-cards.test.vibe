@@ -135,7 +135,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try ticks(), ["card:confirmed"])
     try write(`INSERT INTO card_charges (repository_id, pull_number, github_id, amount_minor, mode, payment_ref, state, created_at, updated_at) VALUES (${repo.repositoryId}, ${number}, ${id}, 200, 'live', 'pi_1', 'paid', '2027-01-15T00:00:00.000Z', '2027-01-15T00:00:00.000Z')`)
     try wait(hour)
-    try same(try ticks(), [])
+    try same([try ticks(), try outcome(repo, number), try ticks()], [["card:charged"], "confirmed", []])
     try same((try onGithub(repo, number)).comments.filter((body) => body.includes("slopbot:card-notice")).length, 1)
     try setState(repo, number, "mona", "open")
     try same(try check(repo, number, maintainerId, true), "card:carded")

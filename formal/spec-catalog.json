@@ -40754,18 +40754,18 @@
     },
     {
       "path": "spec/slopbot/cardGate.md",
-      "sha256": "7e3d4aa30328eb5787fa2b5f4e901b8919e64329dce3c9964da4b4312f2194b5",
+      "sha256": "afd6d576dd0b9d17b82f6b088e62b0d33815e7801ea00e154efa91ad01df94a2",
       "module": "slopbot__cardGate",
       "stories": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided",
-          "line": 25
+          "line": 28
         }
       ],
       "rules": [
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
-          "line": 32,
+          "line": 35,
           "definitions": [
             "CardMode",
             "Fact",
@@ -40782,7 +40782,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
-          "line": 70,
+          "line": 73,
           "definitions": [
             "Standing",
             "AuthorFacts",
@@ -40808,7 +40808,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
-          "line": 128,
+          "line": 131,
           "definitions": [
             "olderThanGate",
             "openStep",
@@ -40822,8 +40822,19 @@
           ]
         },
         {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A saved card brings the advisory review, and the review changes nothing else",
+          "line": 175,
+          "definitions": [
+            "ReviewFacts",
+            "reviewsCarded",
+            "lawNoCardNoReview",
+            "lawOffAndRecordReviewNothing",
+            "lawOnlyAnAuthorizedOpenPullIsReviewed"
+          ]
+        },
+        {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
-          "line": 172,
+          "line": 206,
           "definitions": [
             "Closer",
             "CloserFacts",
@@ -40842,7 +40853,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
-          "line": 249,
+          "line": 283,
           "definitions": [
             "Rejection",
             "RecheckFacts",
@@ -40856,7 +40867,7 @@
         },
         {
           "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
-          "line": 305,
+          "line": 339,
           "definitions": [
             "CommandStep",
             "RejectionMark",
@@ -40869,9 +40880,26 @@
           ]
         },
         {
-          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
-          "line": 333,
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A charged rejection is read for a lost waive once a day for a week",
+          "line": 367,
           "definitions": [
+            "waiveLookSeconds",
+            "lastWaiveLook",
+            "waiveLookDue",
+            "nextWaiveLook",
+            "lawTheWeekEndsWithALook",
+            "lawNoLookAfterTheWeek"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
+          "line": 393,
+          "definitions": [
+            "viewBase",
+            "viewValues",
+            "chargedAtValues",
+            "nowValues",
+            "foundValues",
             "repoBase",
             "repoValues",
             "authorBase",
@@ -40899,6 +40927,10 @@
         {
           "target": "./marketplace.md",
           "line": 9
+        },
+        {
+          "target": "./reviewCap.md",
+          "line": 181
         }
       ]
     },
@@ -44023,7 +44055,7 @@
     },
     {
       "path": "spec/slopbot/repositoryScope.md",
-      "sha256": "b5520003a1e792751c10c07c5fa869e2de1be09fdc01dddec4af463e5d06ffed",
+      "sha256": "68ed139f442e54abe5be51080dc39c53e56da2ab253b6018affd6d4b54ee6a21",
       "module": "slopbot__repositoryScope",
       "stories": [
         {
@@ -44032,7 +44064,7 @@
         },
         {
           "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points",
-          "line": 149
+          "line": 151
         }
       ],
       "rules": [
@@ -44087,7 +44119,7 @@
         },
         {
           "heading": "Story: A repository answers only to its permanent identity / Samples cover each lookup, retirement and restriction",
-          "line": 127,
+          "line": 129,
           "definitions": [
             "activeObservation",
             "oValues",
@@ -44098,7 +44130,7 @@
         },
         {
           "heading": "Story: A gate-only Marketplace installation enforces the submission deposit without a pool or Points / Gate-only mode applies only to an active Marketplace installation of an unregistered repository, with no pool or Points",
-          "line": 153,
+          "line": 155,
           "definitions": [
             "MarketplacePlan",
             "EffectiveScope",
@@ -44154,6 +44186,10 @@
         {
           "target": "./installation.md",
           "line": 104
+        },
+        {
+          "target": "./cardGate.md",
+          "line": 112
         }
       ]
     },
