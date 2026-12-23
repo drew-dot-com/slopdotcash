@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "c1aef2b3e968a587e8253ff815efceb834d4bf8efe2c3d74fa7e29ab3da0f75b",
+      "sha256": "ebf3c31a408541d288b2e7d8bf5cc64f3877792e885211ca8a16e261452bd751",
       "module": "app",
       "stories": [
         {
@@ -41185,18 +41185,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "9322e0e20a14f7b9dc1ebd74a1097707c05cefba81f7aca8617d099615be8beb",
+      "sha256": "afda1832ee13189bca9062fd98d410eaa86954b0b3264833c41f659a4ba8c42a",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 11
+          "line": 20
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 17,
+          "line": 26,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -41206,7 +41206,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 42,
+          "line": 51,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -41219,7 +41219,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 78,
+          "line": 88,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41229,7 +41229,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 94,
+          "line": 104,
           "definitions": [
             "Outcome",
             "Money",
@@ -41244,7 +41244,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 141,
+          "line": 151,
           "definitions": [
             "startSamples",
             "trySamples",

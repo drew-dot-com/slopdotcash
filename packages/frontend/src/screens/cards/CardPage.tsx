@@ -49,7 +49,12 @@ function Rule({ pull }: { pull: CardPullView }) {
         <li>Slopbot says so on the pull request {cardTerms.noticeDays} days before any charge. The maintainer can waive it.</li>
         <li>Saving a card also brings back your other pull requests that closed for lack of one.</li>
       </ul>
-      <p className="text-sm text-muted-foreground">{cardTerms.billing} Stripe keeps your card details. Slop Cash never sees them.</p>
+      <p className="text-sm text-muted-foreground">
+        {cardTerms.billing} Stripe keeps your card details. Slop Cash never sees them.{" "}
+        <a className={linkClass} href={cardTerms.page}>
+          Read the card terms
+        </a>
+      </p>
     </div>
   );
 }
@@ -79,7 +84,13 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
           }}
         />
         <Label htmlFor={id} className="leading-prose">
-          {cardTerms.consent}
+          <span>
+            {cardTerms.consent} I accept the{" "}
+            <a className={linkClass} href={cardTerms.page}>
+              card terms
+            </a>
+            .
+          </span>
         </Label>
       </div>
       {missing ? (

@@ -2,7 +2,7 @@
 import { SITE_ORIGIN } from "../platform/site.ts";
 import { type BlogTarget, blogTargetOf } from "../screens/blog/target.ts";
 
-export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot"] as const;
+export const termsPageNames = ["referrals", "buyback", "october-allocation", "sponsored-pools", "privacy", "secure-your-repo", "learn", "slopbot", "slopbot/terms"] as const;
 
 export type TermsPageName = (typeof termsPageNames)[number];
 
@@ -38,6 +38,7 @@ const termsTitles: Readonly<Record<TermsPageName, string>> = {
   "secure-your-repo": "Private security reporting for your repo",
   learn: "Learn to code on real projects",
   slopbot: "Keep junk pull requests out of your repo",
+  "slopbot/terms": "Card terms for Slopbot",
 };
 
 const cardAddressPattern = /^\/slopbot\/card\/([A-Za-z0-9_.-]{1,100})\/([A-Za-z0-9_.-]{1,100})\/([1-9][0-9]{0,8})$/u;
@@ -91,6 +92,8 @@ export function extraRouteOf(pathname: string): ExtraRoute | undefined {
       return { kind: "Terms", name: "learn" };
     case "/slopbot":
       return { kind: "Terms", name: "slopbot" };
+    case "/slopbot/terms":
+      return { kind: "Terms", name: "slopbot/terms" };
     default:
       return undefined;
   }

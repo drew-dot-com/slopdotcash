@@ -95,7 +95,12 @@ describe("Save a card for a pull request", () => {
     await shown({ text: "This service is provided by Rowoon Inc. under license from Slop Cash." }).toMatchObject({ visible: true });
     await accessible();
     await picture("card-author");
+    expect((await site.read(named("link", "Read the card terms"))).visible).toBe(true);
     await phone("card-author");
+    await site.click(named("link", "card terms", { within: named("main"), exact: true }));
+    await at("/slopbot/terms");
+    await site.open(cardPath(1));
+    await shown(continueButton).toMatchObject({ visible: true });
 
     await site.click(continueButton);
     await shown({ text: "Tick the box to continue." }).toMatchObject({ visible: true });
@@ -160,6 +165,31 @@ describe("Save a card for a pull request", () => {
     expect(await site.read(continueButton)).toMatchObject({ visible: false });
     await accessible();
     await picture(`card-${state}`);
+  });
+});
+
+describe("Read what a saved card can be charged", () => {
+  // spec/slopbot/cardPages.md, "Story: Save a card, see what it paid, and run the gate from the site"
+  it("states the provider, the charge, the refunds and the version that a consent records, and leads to what is kept", async () => {
+    await site.open("/slopbot/terms");
+    await shown(named("heading", "Card terms for Slopbot", { level: 1 })).toMatchObject({ visible: true });
+    for (const text of [
+      "Terms version 2026-12-23",
+      "Rowoon Inc. provides the card service for Slopbot under license from Slop Cash.",
+      "If a maintainer rejects it, you pay $2 once, after at least 3 days' notice.",
+      "Card income is not part of the SLOP buyback.",
+      "Ask within 60 days and you get it back in full",
+    ]) await shown({ text }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("terms");
+    await phone("terms");
+    await site.click(named("link", "privacy policy", { exact: true }));
+    await at("/privacy");
+    await shown(named("heading", "Card service: what we store, and why")).toMatchObject({ visible: true });
+    await shown({ text: "We never see or store your card number" }).toMatchObject({ visible: true });
+    await accessible();
+    await picture("privacy");
+    await phone("privacy");
   });
 });
 

@@ -8,6 +8,15 @@ The site holds no payment key. It reaches the [card service](../cards/charges.md
 through the service binding `SLOP_CARDS`, and Slopbot through the binding it
 already had.
 
+`/slopbot/terms` holds the terms a contributor accepts. It names Rowoon Inc. as
+the provider, under license from Slop Cash, and shows the version that is
+recorded with a consent. It says what is charged and when nothing is, the
+notice, the refunds, the limits, and what a failed charge, a removed card or a
+dispute does to an account, as the gate and the card service do them. It also says
+that card income is not part of the SLOP buyback. `/privacy` names Stripe and
+Rowoon Inc. and lists every record the two services keep about a person, and why.
+Any change to what is charged or kept changes these two pages with it.
+
 ## Story: Save a card, see what it paid, and run the gate from the site
 
 > As a contributor I want to know the rule before I save a card, and to see,
@@ -43,8 +52,9 @@ pure def lawOffIsNotOn(bound: bool): bool = siteCards(bound, G::CardOff) == Card
 
 The page shows the pull request, the $2 rule, the three days' notice, who bills
 it, and that saving a card also brings back the person's other pull requests
-closed for want of one. The box that agrees to it starts empty, and the version
-of the words shown goes with the request. The address that comes back from
+closed for want of one. The page and the box that agrees to it both link the
+terms. The box starts empty, and the version of the words shown goes with the
+request. The address that comes back from
 Stripe proves nothing: the page asks the service again, says a card is saved
 only when the service holds one, and otherwise offers another look or another
 try. Someone else's pull request, a decided one and one nobody asked about all

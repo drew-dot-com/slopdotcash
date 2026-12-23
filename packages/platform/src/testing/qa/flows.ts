@@ -60,6 +60,7 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
   { kind: "Terms:secure-your-repo", path: "/secure-your-repo", auth: "public" },
   { kind: "Terms:learn", path: "/learn", auth: "public" },
   { kind: "Terms:slopbot", path: "/slopbot", auth: "public" },
+  { kind: "Terms:slopbot/terms", path: "/slopbot/terms", auth: "public" },
 ];
 
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [
