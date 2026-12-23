@@ -1,0 +1,188 @@
+// spec/cards/charges.md, "A claimed charge is looked up at Stripe before every send, and never sent blindly"; spec/cards/charges.md, "A card is saved from Stripe's own record, and backs at most three GitHub accounts"; spec/cards/charges.md, "Waived and landed work is refunded whatever the repository does now, and a first charge on request"
+import { boundedBytes } from "@repo/platform/browser"
+import { CardSettings } from "./config.vibe"
+
+export const stripeOrigin = "https://api.stripe.com"
+export const stripeVersion = "2026-12-16.endive"
+const answerBytes = 4 * 1024 * 1024
+const timeoutMs = 20_000
+const pageSize = 100
+const maxPages = 20
+
+export error StripeUnavailable {
+  status: number
+  code: string
+  get message(): string { return `stripe ${this.status} ${this.code}` }
+}
+export error StripeRefused {
+  status: number
+  code: string
+  get message(): string { return `stripe ${this.status} ${this.code}` }
+}
+export error CardDeclined { code: string; payment: string | null }
+
+export const Metadata = Schema.Record(Schema.String, Schema.String)
+
+const Reference = Schema.String.check(Schema.isBetweenLength(1, 255))
+
+export const Charge = Schema.Struct({ id: Reference, refunded: Schema.Boolean })
+
+export const Payment = Schema.Struct({
+  id: Reference,
+  livemode: Schema.Boolean,
+  status: Schema.String,
+  amount: Schema.Int,
+  currency: Schema.String,
+  metadata: Metadata,
+  latest_charge: Schema.optional(Schema.NullOr(Schema.Union([Charge, Reference]))),
+})
+export type Payment = typeof Payment.Type
+
+schema PaymentPage { data: ReadonlyArray<Payment>; has_more: boolean }
+
+const Session = Schema.Struct({ id: Reference, livemode: Schema.Boolean, url: Schema.String.check(Schema.isStartingWith("https://")) })
+
+export const SetupIntent = Schema.Struct({
+  id: Reference,
+  livemode: Schema.Boolean,
+  status: Schema.String,
+  metadata: Metadata,
+  customer: Schema.NullOr(Reference),
+  payment_method: Schema.NullOr(Schema.Struct({
+    id: Reference,
+    livemode: Schema.Boolean,
+    customer: Schema.NullOr(Reference),
+    card: Schema.optional(Schema.Struct({ fingerprint: Schema.NullOr(Reference) })),
+  })),
+})
+
+const MethodPage = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Reference })), has_more: Schema.Boolean })
+const Refund = Schema.Struct({ id: Reference, status: Schema.NullOr(Schema.String) })
+const Failure = Schema.Struct({ error: Schema.Struct({
+  type: Schema.optional(Schema.String),
+  code: Schema.optional(Schema.String),
+  payment_intent: Schema.optional(Schema.Struct({ id: Reference })),
+}) })
+
+type Form = Readonly<Record<string, string>>
+
+function safeCode(code: string | undefined) {
+  return code !== undefined && /^[a-z0-9_]{1,80}$/u.test(code) ? code : "unknown"
+}
+
+effect function failed(status: number, value: unknown) {
+  const known = Schema.decodeUnknownEffect(Failure)(value) catch () => undefined
+  const code = safeCode(known?.error.code ?? known?.error.type)
+  if (status === 402) throw new CardDeclined({ code, payment: known?.error.payment_intent?.id ?? null })
+  if (status === 400 && known?.error.type !== "idempotency_error" || status === 404) throw new StripeRefused({ status, code })
+  throw new StripeUnavailable({ status, code })
+}
+
+effect function exchange<S extends Schema.Constraint>(schema: S, request: HttpClientRequest.HttpClientRequest) {
+  const { apiKey } = try CardSettings
+  const signed = HttpClientRequest.setHeader(HttpClientRequest.bearerToken(request, apiKey), "stripe-version", stripeVersion)
+  const asked = effect {
+    const response = try HttpClient.execute(signed)
+    return { status: response.status, bytes: try boundedBytes(response, answerBytes, "Stripe") }
+  }
+  const reached = provideService(asked, HttpClient.TracerPropagationEnabled, false)
+  const answered = timeoutOrElse(reached, { duration: timeoutMs, orElse: () => fail(new StripeUnavailable({ status: 0, code: "timeout" })) }) catch effect () => {
+    throw new StripeUnavailable({ status: 0, code: "no_answer" })
+  }
+  const value: unknown = Effect.try(() => JSON.parse(new TextDecoder().decode(answered.bytes)) as unknown) catch () => undefined
+  if (answered.status < 200 || answered.status > 299) return try failed(answered.status, value)
+  return Schema.decodeUnknownEffect(schema)(value) catch effect () => { throw new StripeUnavailable({ status: answered.status, code: "unreadable" }) }
+}
+
+effect function read<S extends Schema.Constraint>(schema: S, path: string, query: ReadonlyArray<readonly [string, string]>) {
+  return try exchange(schema, HttpClientRequest.get(`${stripeOrigin}${path}?${new URLSearchParams(query.map(([name, value]) => [name, value])).toString()}`))
+}
+
+effect function write<S extends Schema.Constraint>(schema: S, path: string, form: Form, key: string) {
+  const posted = HttpClientRequest.bodyUrlParams(HttpClientRequest.post(`${stripeOrigin}${path}`, { headers: { "idempotency-key": key } }), form)
+  return try exchange(schema, posted)
+}
+
+export interface CardPage {
+  readonly consentId: string
+  readonly customer: string | undefined
+  readonly successUrl: string
+  readonly cancelUrl: string
+  readonly expiresAt: number
+}
+
+export effect function openCardPage(page: CardPage) {
+  return try write(Session, "/v1/checkout/sessions", {
+    mode: "setup",
+    "payment_method_types[0]": "card",
+    client_reference_id: page.consentId,
+    "metadata[consent]": page.consentId,
+    "setup_intent_data[metadata][consent]": page.consentId,
+    success_url: page.successUrl,
+    cancel_url: page.cancelUrl,
+    expires_at: String(page.expiresAt),
+    ...(page.customer === undefined ? { customer_creation: "always" } : { customer: page.customer }),
+  }, `card-page:${page.consentId}`)
+}
+
+export effect function setupIntent(id: string) {
+  return try read(SetupIntent, `/v1/setup_intents/${encodeURIComponent(id)}`, [["expand[]", "payment_method"]])
+}
+
+export const chargeKind = "slopbot-rejection"
+
+export interface NewPayment {
+  readonly repositoryId: number
+  readonly pullNumber: number
+  readonly githubId: number
+  readonly amountMinor: number
+  readonly customer: string
+  readonly method: string
+}
+
+export effect function pay(payment: NewPayment) {
+  const pull = `${payment.repositoryId}:${payment.pullNumber}`
+  return try write(Payment, "/v1/payment_intents", {
+    amount: String(payment.amountMinor),
+    currency: "usd",
+    customer: payment.customer,
+    payment_method: payment.method,
+    "payment_method_types[0]": "card",
+    off_session: "true",
+    confirm: "true",
+    "metadata[kind]": chargeKind,
+    "metadata[repository]": String(payment.repositoryId),
+    "metadata[pull]": String(payment.pullNumber),
+    "metadata[person]": String(payment.githubId),
+    "expand[0]": "latest_charge",
+  }, `card-charge:${pull}`)
+}
+
+export effect function payment(id: string) {
+  return try read(Payment, `/v1/payment_intents/${encodeURIComponent(id)}`, [["expand[]", "latest_charge"]])
+}
+
+export effect function paymentsSince(seconds: number) {
+  const found: Payment[] = []
+  let after: string | undefined
+  for (let page = 0; page < maxPages; page++) {
+    const listed = try read(PaymentPage, "/v1/payment_intents", [["created[gte]", String(seconds)], ["limit", String(pageSize)], ["expand[]", "data.latest_charge"], ...after === undefined ? [] : [["starting_after", after] as const]])
+    found.push(...listed.data.filter((entry) => entry.metadata.kind === chargeKind))
+    after = listed.data.at(-1)?.id
+    if (!listed.has_more || after === undefined) return found
+  }
+  throw new StripeUnavailable({ status: 200, code: "too_many_payments" })
+}
+
+export effect function refund(paymentId: string, repositoryId: number, pullNumber: number) {
+  return try write(Refund, "/v1/refunds", { payment_intent: paymentId }, `card-refund:${repositoryId}:${pullNumber}`)
+}
+
+export effect function detachAllBut(customer: string, kept: string | undefined) {
+  const listed = try read(MethodPage, `/v1/customers/${encodeURIComponent(customer)}/payment_methods`, [["limit", String(pageSize)]])
+  if (listed.has_more) throw new StripeUnavailable({ status: 200, code: "too_many_methods" })
+  for (const method of listed.data) {
+    if (method.id === kept) continue
+    try write(Schema.Struct({ id: Reference }), `/v1/payment_methods/${encodeURIComponent(method.id)}/detach`, {}, `card-detach:${method.id}`)
+  }
+}

@@ -5,6 +5,4 @@ export const cardWrites = [
   "card_trusted",
   "card_asks",
   "card_rejections",
-  "card_holders",
-  "card_charges",
 ] as const;
