@@ -209,7 +209,7 @@ describe("Run the card gate on a repository", () => {
     await gate();
     await ask(1, ada);
     await site.permission(repository, eve.login, "read");
-    await site.allow("403");
+    await site.allow("404");
     await signIn(eve.login, setupPath);
     await shown(named("button", "Retry")).toMatchObject({ visible: true });
     expect(await site.read({ text: ada.login })).toMatchObject({ visible: false });
