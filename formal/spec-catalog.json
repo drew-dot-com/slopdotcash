@@ -3,7 +3,7 @@
   "specs": [
     {
       "path": "spec/app/index.md",
-      "sha256": "ebf3c31a408541d288b2e7d8bf5cc64f3877792e885211ca8a16e261452bd751",
+      "sha256": "8335e356290c34b2d22d768a33028998c9c82c6ddaa323079488f1e7ec890120",
       "module": "app",
       "stories": [
         {
@@ -4190,18 +4190,18 @@
     },
     {
       "path": "spec/backend/slopbotEarlyAccess.md",
-      "sha256": "8ca1cdfb422e8aade12a09c2267c7d7334d7295e34a3d0bb139f6020510ad6e7",
+      "sha256": "b14b269f76e7003d9a0e756a9de8347fdd63e0e149635eaab8ffe2121cb1c91a",
       "module": "backend__slopbotEarlyAccess",
       "stories": [
         {
           "heading": "Story: Ask for Slopbot early access",
-          "line": 10
+          "line": 12
         }
       ],
       "rules": [
         {
           "heading": "Story: Ask for Slopbot early access / A signed-in member joins once per public repository, and joining turns nothing on",
-          "line": 16,
+          "line": 18,
           "definitions": [
             "JoinRead",
             "JoinOutcome",
@@ -4222,8 +4222,12 @@
       "imports": [],
       "references": [
         {
+          "target": "../slopbot/cardPages.md",
+          "line": 6
+        },
+        {
           "target": "./projects.md",
-          "line": 8
+          "line": 10
         }
       ]
     },
@@ -41217,18 +41221,18 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "2543fa0c086d08b8a4dec432c6f1318b6d57babd92f67f69d4ab74350b6a3d06",
+      "sha256": "b26b9b1183a6df7c18b40574669dd94f8cf1fac26ecd7aacb59282b79acbbdd3",
       "module": "slopbot__cardPages",
       "stories": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site",
-          "line": 20
+          "line": 24
         }
       ],
       "rules": [
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The site passes on only the signed-in member's own ID, and is plainly not on without the card service",
-          "line": 26,
+          "line": 30,
           "definitions": [
             "SiteCards",
             "siteCards",
@@ -41238,7 +41242,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / The card page sends only the author of a standing ask to Stripe, and says what the service knows now",
-          "line": 51,
+          "line": 55,
           "definitions": [
             "SavingTry",
             "CardPage",
@@ -41251,7 +41255,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Settings shows the saved card, its charges and one refund, and warns before a removal that would lock the person out",
-          "line": 88,
+          "line": 92,
           "definitions": [
             "HolderState",
             "cardHeld",
@@ -41261,7 +41265,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub",
-          "line": 105,
+          "line": 109,
           "definitions": [
             "setupPerWindow",
             "setupWindowSeconds",
@@ -41280,7 +41284,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 164,
+          "line": 168,
           "definitions": [
             "recentValues",
             "startSamples",
@@ -41306,7 +41310,7 @@
         },
         {
           "target": "../cards/charges.md",
-          "line": 122
+          "line": 126
         }
       ]
     },
