@@ -65,6 +65,8 @@ export const QA_EXTRA_ROUTES: readonly QaRouteCase[] = [
 export const QA_PRIVATE_ROUTES: readonly QaRouteCase[] = [
   { kind: "Account", path: "/account", auth: "member", expectedHeading: "Settings" },
   { kind: "Earnings", path: "/earnings", auth: "member", expectedHeading: "Payouts" },
+  { kind: "CardSetup", path: "/slopbot/setup", auth: "member", expectedHeading: "Set up cards for new contributors" },
+  { kind: "Card", path: "/slopbot/card/slopdotcash/charter/7", auth: "member", expectedHeading: "Save a card for your pull request" },
   { kind: "Inbox", path: "/inbox", auth: "member", expectedHeading: "Inbox" },
   { kind: "NewProject", path: "/projects/new", auth: "owner", expectedHeading: "Add a project" },
   { kind: "ManageProject", path: "/projects/charter/manage", auth: "owner", expectedHeading: "Settings" },
