@@ -1,11 +1,12 @@
 // spec/operations/notifications.md, "A failed or overdue case notice escalates once to a backup with current access"; spec/slopbot/spendAlerts.md, "One claim per run, in order, and an ambiguous send is never resent"; spec/backend/blog.md, "The administrators are emailed once, when a post is first live, and never again"
 import type { BlogNoticePost } from "@repo/ports/backend"
-import { type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
+import { type CardAlertNotice, type ProjectApplicationNotice, type SlopbotFailureNotice, type SlopbotSpendNotice, safeProviderFailure, stripHeaderControls } from "../notifications/contracts.schema.vibe"
 import { adminMime, inboxMime } from "./mime.ts"
 import { utcText } from "./utc.ts"
 
 type ApplicationNotice = typeof ProjectApplicationNotice.Type
 type SpendNotice = typeof SlopbotSpendNotice.Type
+type CardNotice = typeof CardAlertNotice.Type
 type FailureNotice = typeof SlopbotFailureNotice.Type
 
 effect function utcAt(millis: number) {
@@ -68,6 +69,7 @@ export type AdminNotice =
   | { readonly kind: "spend"; readonly notice: SpendNotice }
   | { readonly kind: "failure"; readonly notice: FailureNotice }
   | { readonly kind: "application"; readonly notice: ApplicationNotice }
+  | { readonly kind: "card"; readonly notice: CardNotice }
   | { readonly kind: "blogPost"; readonly notice: BlogNoticePost; readonly site: string }
 
 function adminSubject(admin: AdminNotice): string {
@@ -75,6 +77,7 @@ function adminSubject(admin: AdminNotice): string {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
+    case "card": return admin.notice.kind === "daily-limit" ? "Slopbot cards: charges stopped at today's limit" : "Slopbot cards: our records and Stripe's differ"
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
@@ -112,6 +115,16 @@ function adminText(admin: AdminNotice): string {
       `Application id: ${notice.applicationId}`,
       "",
       `Review it in the admin panel: ${notice.reviewUrl}`,
+      "",
+    ].join("\n")
+  }
+  if (admin.kind === "card") {
+    const { kind, mode, day, count } = admin.notice
+    return [
+      kind === "daily-limit" ? `Card charges reached the daily limit of $100 on ${day} (UTC), in ${mode} mode.` : `The daily comparison on ${day} (UTC) found a difference between our card charges and Stripe's, in ${mode} mode.`,
+      kind === "daily-limit" ? `Rejections still waiting: ${count}.` : `Differences: ${count}.`,
+      kind === "daily-limit" ? "Charging goes on tomorrow with whatever is still confirmed. Nothing is lost by waiting." : "Nothing was changed. Compare the payments in the Stripe dashboard with the card_charges table.",
+      "To stop all charges, set CARD_MODE to off and release.",
       "",
     ].join("\n")
   }
