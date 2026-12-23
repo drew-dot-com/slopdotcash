@@ -54,7 +54,7 @@ function Gate({ actor, view, busy, save }: Shared) {
         </div>
         <ul className="flex list-disc flex-col gap-2 pl-5 text-sm">
           <li>Slopbot asks a new contributor to save a card and closes the pull request after 24 hours without one. Saving a card reopens it.</li>
-          <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. The money goes to Slop Cash, not to you.</li>
+          <li>They pay nothing if you merge or use the work, and {cardTerms.amount} if you close it without using it. The money goes to {cardTerms.payer}, which provides this service, not to you.</li>
           <li>People with write access, bots, anyone with a merged pull request here and people you trust are never asked.</li>
           <li>Slopbot gives {cardTerms.noticeDays} days&apos; notice before a charge. You can waive it at any time.</li>
         </ul>

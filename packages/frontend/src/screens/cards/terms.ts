@@ -9,6 +9,7 @@ const licensor = "Slop Cash";
 
 export const cardTerms = {
   version: cardTermsVersion,
+  payer,
   amount,
   noticeDays,
   refundDays: cardRefundSeconds / daySeconds,
