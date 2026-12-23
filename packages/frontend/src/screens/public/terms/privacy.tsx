@@ -64,11 +64,17 @@ export const privacy: TermsPage = {
         <li>
           <strong>Charges.</strong> The amount, date and result of each charge,
           any refund you asked for, and whether a charge failed or was disputed.
-          We need these for refunds, disputes and accounting.
+          We also keep when we first asked Stripe for it, so you are never
+          charged twice. We need these for refunds, disputes and accounting.
+        </li>
+        <li>
+          <strong>Locked accounts.</strong> Whether your account can save a card,
+          which pull requests locked it, and why and when we cleared it. This
+          lets the right accounts back in.
         </li>
         <li>
           <strong>Project settings.</strong> Which repositories use the card
-          check, who turned it on, and the GitHub accounts a maintainer trusts.
+          check, who turned it on, and the GitHub logins and account numbers a maintainer trusts.
         </li>
       </ul>
 

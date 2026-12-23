@@ -179,6 +179,12 @@ describe("Read what a saved card can be charged", () => {
       "If a maintainer rejects it, you pay $2 once, after at least 3 days' notice.",
       "Card income is not part of the SLOP buyback.",
       "Ask within 60 days and you get it back in full",
+      "Your card statement should say SLOP CASH* SLOPBOT.",
+      "You have no saved card when the notice ends.",
+      "Slopbot asks for a card again on your open pull requests that need one, and you have a new 24 hours.",
+      "until every such rejection is withdrawn",
+      "If your bank only wants you to approve the payment",
+      "If your bank only asks us about a charge, we refund it right away",
     ]) await shown({ text }).toMatchObject({ visible: true });
     await accessible();
     await picture("terms");

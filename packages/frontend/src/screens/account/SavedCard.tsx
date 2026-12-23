@@ -25,10 +25,10 @@ function cardWords(card: SavedCardView["card"]): string {
     case "active":
       return `A card is saved with Stripe since ${utc(card.agreedAt)}.`;
     case "removed":
-      return "Your card was removed. It can't be charged.";
+      return "No card is saved now. Your last one can't be charged.";
     case "failed":
     case "blocked":
-      return `You can't use cards with Slopbot right now. A charge failed or was disputed, or a card was removed during a notice. Email ${cardTerms.help} and we'll sort it out.`;
+      return `You can't use cards with Slopbot right now. A card was refused, a charge was disputed, or a card was removed during a notice. Email ${cardTerms.help} and we'll sort it out.`;
     default: {
       const _exhaustive: never = card.state;
       return _exhaustive;

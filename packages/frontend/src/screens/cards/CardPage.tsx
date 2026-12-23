@@ -47,6 +47,7 @@ function Rule({ pull }: { pull: CardPullView }) {
         <li>You pay nothing if your work is merged or used.</li>
         <li>If a maintainer closes it without using it, you pay {cardTerms.amount}.</li>
         <li>Slopbot says so on the pull request {cardTerms.noticeDays} days before any charge. The maintainer can waive it.</li>
+        <li>Keep the card saved until your work is decided. If you remove it, Slopbot asks for one again and you have a new 24 hours.</li>
         <li>Saving a card also brings back your other pull requests that closed for lack of one.</li>
       </ul>
       <p className="text-sm text-muted-foreground">
@@ -109,7 +110,7 @@ function AgreeForm({ runtime, actor, repository, number }: { runtime: PageRuntim
 function Held() {
   return (
     <p>
-      This account can&apos;t save a card right now. A charge failed or was disputed, or a card was removed during a notice. Email{" "}
+      This account can&apos;t save a card right now. A card was refused, a charge was disputed, or a card was removed during a notice. Email{" "}
       <a className={linkClass} href={`mailto:${cardTerms.help}`}>
         {cardTerms.help}
       </a>{" "}

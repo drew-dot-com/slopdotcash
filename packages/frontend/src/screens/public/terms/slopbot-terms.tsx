@@ -2,7 +2,7 @@
 import { cardTerms } from "../../cards/terms.ts";
 import type { TermsPage } from "./terms.ts";
 
-const { amount, help, noticeDays, payer, refundDays, version } = cardTerms;
+const { amount, help, noticeDays, payer, refundDays, statement, version } = cardTerms;
 
 export const slopbotTerms: TermsPage = {
   title: "Card terms for Slopbot",
@@ -22,8 +22,8 @@ export const slopbotTerms: TermsPage = {
       <p>
         {payer} provides the card service for Slopbot under license from Slop
         Cash. In these terms, {payer} is &quot;we&quot;. We make the charge.
-        Your card statement should say SLOP CASH. Stripe takes your card details
-        and handles the payment.
+        Your card statement should say {statement}. Stripe takes your card
+        details and handles the payment.
       </p>
       <p>
         The project you contribute to does not charge you and gets none of the
@@ -71,7 +71,8 @@ export const slopbotTerms: TermsPage = {
         date is at least {noticeDays} days after the comment. We may charge later
         than that date, but never earlier. Slopbot checks the pull request on
         GitHub again first. A charge not made about 30 days after the close is
-        dropped.
+        dropped. So is one that Stripe gives us no clear answer on within 23
+        hours, unless it turns out that Stripe had already made it.
       </p>
 
       <h2>When you pay nothing</h2>
@@ -80,6 +81,10 @@ export const slopbotTerms: TermsPage = {
         <li>You close it yourself.</li>
         <li>Slopbot or another bot closes it.</li>
         <li>A maintainer waives the charge.</li>
+        <li>
+          You have no saved card when the notice ends. Saving one later does not
+          bring the charge back.
+        </li>
         <li>
           It is reopened before the charge. If a maintainer closes it again, a
           new notice starts.
@@ -106,7 +111,8 @@ export const slopbotTerms: TermsPage = {
       <ul>
         <li>
           <strong>Your first charge.</strong> Ask within {refundDays} days and
-          you get it back in full, for any reason. You can do this once. Go to{" "}
+          you get it back in full, for any reason. You can do this once. Charges
+          we refund anyway don&apos;t count as your first. Go to{" "}
           <a href="/account#saved-card">Settings</a> and choose Get a refund.
         </li>
         <li>
@@ -146,13 +152,14 @@ export const slopbotTerms: TermsPage = {
       <h2>Removing your card</h2>
       <p>
         Go to <a href="/account#saved-card">Settings</a> and choose Remove card.
-        We make no new charge to it after that. Open pull requests that needed a
-        card may close.
+        We make no new charge to it after that. Slopbot asks for a card again on
+        your open pull requests that need one, and you have a new 24 hours.
       </p>
       <p>
         If you remove it during a notice, you are not charged for that pull
-        request. But you can&apos;t save another card for Slopbot until we clear
-        your account by hand.
+        request. But you can&apos;t save another card for Slopbot until every
+        such rejection is withdrawn, for example because a maintainer waives it,
+        or until we clear your account by hand.
       </p>
 
       <h2>If a charge fails</h2>
@@ -161,6 +168,11 @@ export const slopbotTerms: TermsPage = {
         don&apos;t chase you for the money. You can&apos;t save another card for
         Slopbot until we clear your account by hand. Email us to ask.
       </p>
+      <p>
+        If your bank only wants you to approve the payment, we drop that charge
+        and your account stays open. Slopbot asks for a card again on your open
+        pull requests that need one.
+      </p>
 
       <h2>Disputes</h2>
       <p>
@@ -168,6 +180,10 @@ export const slopbotTerms: TermsPage = {
         bank, your bank decides and we can&apos;t refund it ourselves. We stop
         charging your card, and you can&apos;t save another card for Slopbot
         until we clear your account by hand.
+      </p>
+      <p>
+        If your bank only asks us about a charge, we refund it right away, and
+        your account stays open.
       </p>
 
       <h2>What you agree to</h2>
