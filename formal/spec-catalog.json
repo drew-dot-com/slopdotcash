@@ -40753,6 +40753,152 @@
       ]
     },
     {
+      "path": "spec/slopbot/cardGate.md",
+      "sha256": "656f212ea2da4116482b7d1ab1ecaa4d12b2fc785a9c755d35cbebcb0d3c1c20",
+      "module": "slopbot__cardGate",
+      "stories": [
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided",
+          "line": 25
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / The gate runs only on an enabled public repository with no Slop project",
+          "line": 32,
+          "definitions": [
+            "CardMode",
+            "Fact",
+            "CardRepository",
+            "EnableOutcome",
+            "cardEligible",
+            "cardAuthorized",
+            "enableOutcome",
+            "lawOffAuthorizesNothing",
+            "lawEnablingNeedsWriteAccess",
+            "lawAProjectNeverUsesCards",
+            "lawAPrivateRepositoryNeverUsesCards"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Only a new contributor's new pull request is asked, and at most five undecided ones a person",
+          "line": 67,
+          "definitions": [
+            "Standing",
+            "AuthorFacts",
+            "AskState",
+            "AskView",
+            "AskFacts",
+            "OpenStep",
+            "daySeconds",
+            "cardCloseSeconds",
+            "noticeSeconds",
+            "undecidedSeconds",
+            "recheckSeconds",
+            "claimSeconds",
+            "undecidedLimit",
+            "rejectionCents",
+            "standingOf",
+            "belongsTo",
+            "stillUndecided",
+            "asksFor",
+            "firstStep",
+            "resumeStep"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / An ask without a card closes the pull request once, a day later, and a saved card lifts it",
+          "line": 123,
+          "definitions": [
+            "openStep",
+            "lawOnlyANewcomerIsAsked",
+            "lawOffChangesNothing",
+            "lawRecordWritesNothingToGithub",
+            "lawTheSixthIsRefused",
+            "lawClosesOnlyAStandingAskAfterADay",
+            "lawAReopenAfterTheCloseStands",
+            "lawUnknownStandingIsNotAsked"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A close counts as a rejection only when someone with write access closed carded work that did not land",
+          "line": 163,
+          "definitions": [
+            "Closer",
+            "CloserFacts",
+            "CloseFacts",
+            "ClosedStep",
+            "closerOf",
+            "rejects",
+            "closedStep",
+            "lawOnlyAMaintainersCloseGivesNotice",
+            "lawNoCardOwesNothing",
+            "lawAMaintainersCloseIsNotReopened",
+            "lawMissingAccessIsNotAMaintainer"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / A rejection is confirmed from a fresh read after its notice, and every doubt ends or delays it",
+          "line": 226,
+          "definitions": [
+            "Rejection",
+            "RecheckFacts",
+            "RecheckStep",
+            "recheckStep",
+            "noticeEnd",
+            "lawConfirmsOnlyACertainRejection",
+            "lawAMissingAnswerNeverConfirms",
+            "lawAReopenedPullIsNeverConfirmed"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Waive and trust work only for someone with write access",
+          "line": 270,
+          "definitions": [
+            "CommandStep",
+            "RejectionMark",
+            "commandStep",
+            "mayNotice",
+            "mayConfirm",
+            "lawOnlyAMaintainerCommands",
+            "lawAWaivedRejectionStays"
+          ]
+        },
+        {
+          "heading": "Story: Ask a new contributor to save a card, and record what a maintainer decided / Samples cover each mode, ask and answer",
+          "line": 295,
+          "definitions": [
+            "repoBase",
+            "repoValues",
+            "authorBase",
+            "authorValues",
+            "askBase",
+            "askValues",
+            "askFactsBase",
+            "factsValues",
+            "closerFactsBase",
+            "closeBase",
+            "whoValues",
+            "closedValues",
+            "recheckBase",
+            "seenValues",
+            "rejectionValues"
+          ]
+        }
+      ],
+      "imports": [],
+      "references": [
+        {
+          "target": "./submissionFeeGate.md",
+          "line": 7
+        },
+        {
+          "target": "./marketplace.md",
+          "line": 9
+        }
+      ]
+    },
+    {
       "path": "spec/slopbot/categories.md",
       "sha256": "64902fcc9a64277fafc325a320bb1f180a2bb514e20b0337bcf6ffe25a73f2e2",
       "module": "slopbot__categories",
@@ -42693,7 +42839,7 @@
     },
     {
       "path": "spec/slopbot/index.md",
-      "sha256": "6013b4c71cbf44a57caedf09feb19e99f1ca0bda213237c082ea6ee5889f5fd7",
+      "sha256": "d915dbedc8e3f5e0857058c924cec3a33f276a8ecbf42fdcdc6a08322257a184",
       "module": "slopbot",
       "stories": [],
       "rules": [],
@@ -42740,112 +42886,116 @@
           "line": 16
         },
         {
-          "target": "./readyLabel.md",
+          "target": "./cardGate.md",
           "line": 17
         },
         {
-          "target": "./evaluationLabel.md",
+          "target": "./readyLabel.md",
           "line": 18
         },
         {
-          "target": "./reviewLease.md",
+          "target": "./evaluationLabel.md",
           "line": 19
         },
         {
-          "target": "./budgetBlocks.md",
+          "target": "./reviewLease.md",
           "line": 20
         },
         {
-          "target": "./spendAlerts.md",
+          "target": "./budgetBlocks.md",
           "line": 21
         },
         {
-          "target": "./valueRequests.md",
+          "target": "./spendAlerts.md",
           "line": 22
         },
         {
-          "target": "./valueInference.md",
+          "target": "./valueRequests.md",
           "line": 23
         },
         {
-          "target": "./valueHistory.md",
+          "target": "./valueInference.md",
           "line": 24
         },
         {
-          "target": "./historyReadAhead.md",
+          "target": "./valueHistory.md",
           "line": 25
         },
         {
-          "target": "./workUnits.md",
+          "target": "./historyReadAhead.md",
           "line": 26
         },
         {
-          "target": "./historicalImport.md",
+          "target": "./workUnits.md",
           "line": 27
         },
         {
-          "target": "./assessmentInbox.md",
+          "target": "./historicalImport.md",
           "line": 28
         },
         {
-          "target": "./valueEvidence.md",
+          "target": "./assessmentInbox.md",
           "line": 29
         },
         {
-          "target": "./categories.md",
+          "target": "./valueEvidence.md",
           "line": 30
         },
         {
-          "target": "./closure.md",
+          "target": "./categories.md",
           "line": 31
         },
         {
-          "target": "./closureActivation.md",
+          "target": "./closure.md",
           "line": 32
         },
         {
-          "target": "./closeCapacity.md",
+          "target": "./closureActivation.md",
           "line": 33
         },
         {
-          "target": "./closeAttempt.md",
+          "target": "./closeCapacity.md",
           "line": 34
         },
         {
-          "target": "./maintainerHold.md",
+          "target": "./closeAttempt.md",
           "line": 35
         },
         {
-          "target": "./appeals.md",
+          "target": "./maintainerHold.md",
           "line": 36
         },
         {
-          "target": "./composition.md",
+          "target": "./appeals.md",
           "line": 37
         },
         {
-          "target": "./valueDisputes.md",
+          "target": "./composition.md",
           "line": 38
         },
         {
-          "target": "./pointsDisputes.md",
+          "target": "./valueDisputes.md",
           "line": 39
         },
         {
-          "target": "./reportingReadiness.md",
+          "target": "./pointsDisputes.md",
           "line": 40
         },
         {
-          "target": "./publicFeeds.md",
+          "target": "./reportingReadiness.md",
           "line": 41
         },
         {
-          "target": "./intakeHistory.md",
+          "target": "./publicFeeds.md",
           "line": 42
         },
         {
-          "target": "./humanChecks.md",
+          "target": "./intakeHistory.md",
           "line": 43
+        },
+        {
+          "target": "./humanChecks.md",
+          "line": 44
         }
       ]
     },
