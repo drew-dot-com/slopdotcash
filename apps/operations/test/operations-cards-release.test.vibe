@@ -1,9 +1,13 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
+// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"; spec/operations/release.md, "Slopbot and the card service release with one card mode and one list of repositories"
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { repoRoot } from "@repo/platform/testing/paths"
-import { driftMessage, readReviewed, secretDrift } from "../src/release/publish/config.vibe"
+import { type Reviewed, driftMessage, isolationIssue, readReviewed, secretDrift } from "../src/release/publish/config.vibe"
 import { configsFor, publicationOrder } from "../src/release/publish/order.vibe"
+
+function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<string, Readonly<Record<string, string>>>>) {
+  return reviewed.map((entry): Reviewed => ({ ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars[entry.file.name] } } }))
+}
 
 layer(NodeServices.layer)((it) => {
   it.effect("The card service ships off and private, with a release that needs neither Stripe secret and refuses any other", () => effect {
@@ -25,5 +29,21 @@ layer(NodeServices.layer)((it) => {
     assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
     const holders = reviewed.filter((entry) => JSON.stringify(entry.raw).includes("STRIPE_")).map((entry) => entry.file.name)
     assert.deepStrictEqual(holders, ["slop-cards"])
+  })
+
+  it.effect("A release whose Slopbot and card service differ on the card mode or the repositories stops before it publishes anything", () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const issue = (slopbot: Readonly<Record<string, string>>, cards: Readonly<Record<string, string>>) => isolationIssue(withVars(reviewed, { "slop-slopbot": slopbot, "slop-cards": cards }))
+    const listed = { CARD_MODE: "test", CARD_PILOT_REPOSITORIES: "11, 12" }
+    const disagreement = "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot and the card service, and CARD_MODE one of off, record, test, live and paused"
+    assert.deepStrictEqual({
+      shipped: isolationIssue(reviewed),
+      same: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "12,11" }),
+      paused: issue({ CARD_MODE: "paused" }, { CARD_MODE: "paused" }),
+      slopbotAhead: issue({ CARD_MODE: "live" }, { CARD_MODE: "off" }),
+      serviceAhead: issue({ CARD_MODE: "off" }, { CARD_MODE: "live" }),
+      otherList: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "11" }),
+      unknown: issue({ CARD_MODE: "on" }, { CARD_MODE: "on" }),
+    }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, unknown: disagreement })
   })
 })

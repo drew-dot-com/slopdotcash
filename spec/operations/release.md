@@ -631,6 +631,27 @@ pure def sometimesSubmissionFeeBound(r: Release): bool =
   serviceAt(r, SubmissionFee).phase == ServiceBound and r.environment == Production
 ```
 
+### Slopbot and the card service release with one card mode and one list of repositories
+
+Slopbot asks for a card and confirms a rejection, and the
+[card service](../cards/charges.md) opens the card page and takes the money.
+If one ran ahead of the other, people would be asked for a card that cannot be
+saved, or charged for work nobody is reviewing. So before it publishes
+anything, the release compares `CARD_MODE` and `CARD_PILOT_REPOSITORIES` in the
+reviewed production settings of both. The mode has to be one of `off`,
+`record`, `test`, `live` and `paused`, and the same in both, and the lists have
+to name the same repositories in any order. An absent mode reads `off` and an
+absent list reads empty. Otherwise the release stops with nothing published.
+
+```quint
+type CardsRelease = { knownMode: bool, sameMode: bool, sameRepositories: bool }
+pure def cardsPublishable(cards: CardsRelease): bool = cards.knownMode and cards.sameMode and cards.sameRepositories
+pure def lawCardSettingsNeverDisagree(cards: CardsRelease): bool =
+  (not(cards.sameMode) or not(cards.sameRepositories)) implies not(cardsPublishable(cards))
+pure val cardsValues = tuples(Set(true, false), Set(true, false), Set(true, false)).map(t =>
+  { knownMode: t._1, sameMode: t._2, sameRepositories: t._3 })
+```
+
 ### Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published
 
 PRD section 5, "Paid human checks" (owner decision, 11 December 2026):

@@ -334,7 +334,7 @@ describe('spec/cards/charges.md, "One statement claims a charge, and it needs a 
     try world.put("UPDATE card_rejections SET confirmed_at = ? WHERE pull_number = 2", new Date(world.clock.now() - 15 * minute + 1000).toISOString())
     try world.run(chargeRun)
     assert.deepStrictEqual(try states(world), ["paid"])
-    assert.ok(claimEverySeconds * 2 < confirmedSeconds)
+    assert.ok(Number(/^\*\/(\d+) /u.exec(chargeRun)?.[1]) * 60 <= claimEverySeconds && claimEverySeconds * 2 < confirmedSeconds)
   })
 })
 

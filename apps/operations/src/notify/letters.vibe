@@ -65,6 +65,46 @@ function spendDollars(micro: number): string {
   return `$${Math.floor(micro / 1_000_000)}.${String(Math.floor((micro % 1_000_000) / 10_000)).padStart(2, "0")}`
 }
 
+interface CardLetter {
+  readonly subject: string
+  readonly what: (when: string) => string
+  readonly counted: string
+  readonly next: string
+}
+
+const cardLetters: Readonly<Record<CardNotice["kind"], CardLetter>> = {
+  "daily-limit": {
+    subject: "charges stopped at today's limit",
+    what: (when) => `Card charges reached the daily limit of $100 on ${when}.`,
+    counted: "Rejections still waiting",
+    next: "Each one is charged after Slopbot next confirms it, on a day with room left. Nothing is lost by waiting.",
+  },
+  "records-differ": {
+    subject: "our records and Stripe's differ",
+    what: (when) => `The daily comparison found a difference between our card charges and Stripe's on ${when}.`,
+    counted: "Differences",
+    next: "Nothing was changed. Compare the payments in the Stripe dashboard with the card_charges table.",
+  },
+  "refunds-waiting": {
+    subject: "refunds have waited a day",
+    what: (when) => `Card refunds have waited more than a day on ${when}.`,
+    counted: "Refunds waiting",
+    next: "They are tried again every five minutes. Check the balance and the payments in the Stripe dashboard.",
+  },
+  "refund-failed": {
+    subject: "a refund failed",
+    what: (when) => `A card refund failed at Stripe on ${when}, and the money is back in our balance.`,
+    counted: "Refunds failed in the last day",
+    next: "It is not sent again by itself. Find it under failed refunds in the Stripe dashboard and return the money another way.",
+  },
+  "page-limit": {
+    subject: "card pages stopped at today's limit",
+    what: (when) => `Card pages reached the limit of 500 on ${when}.`,
+    counted: "Pages opened",
+    next: "Nobody else can open one until tomorrow (UTC). Look in the card_consents table for one person or script behind it.",
+  },
+}
+
 export type AdminNotice =
   | { readonly kind: "spend"; readonly notice: SpendNotice }
   | { readonly kind: "failure"; readonly notice: FailureNotice }
@@ -77,7 +117,7 @@ function adminSubject(admin: AdminNotice): string {
     case "failure": return "Slopbot: Surplus request failed"
     case "spend": return `Slopbot API cost: ${admin.notice.month} crossed ${spendDollars(admin.notice.thresholdMicroUsd)}`
     case "application": return `New Slop project application: ${stripHeaderControls(admin.notice.projectName)}`
-    case "card": return admin.notice.kind === "daily-limit" ? "Slopbot cards: charges stopped at today's limit" : "Slopbot cards: our records and Stripe's differ"
+    case "card": return `Slopbot cards: ${cardLetters[admin.notice.kind].subject}`
     case "blogPost": return `New Slop blog post: ${stripHeaderControls(admin.notice.title)}`
     default: {
       const _exhaustive: never = admin
@@ -120,11 +160,12 @@ function adminText(admin: AdminNotice): string {
   }
   if (admin.kind === "card") {
     const { kind, mode, day, count } = admin.notice
+    const letter = cardLetters[kind]
     return [
-      kind === "daily-limit" ? `Card charges reached the daily limit of $100 on ${day} (UTC), in ${mode} mode.` : `The daily comparison on ${day} (UTC) found a difference between our card charges and Stripe's, in ${mode} mode.`,
-      kind === "daily-limit" ? `Rejections still waiting: ${count}.` : `Differences: ${count}.`,
-      kind === "daily-limit" ? "Charging goes on tomorrow with whatever is still confirmed. Nothing is lost by waiting." : "Nothing was changed. Compare the payments in the Stripe dashboard with the card_charges table.",
-      "To stop all charges, set CARD_MODE to off and release.",
+      letter.what(`${day} (UTC), in ${mode} mode`),
+      `${letter.counted}: ${count}.`,
+      letter.next,
+      "To stop new cards and charges, set CARD_MODE to paused in Slopbot and the card service and release. Refunds go on.",
       "",
     ].join("\n")
   }

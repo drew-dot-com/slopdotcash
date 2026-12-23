@@ -21135,7 +21135,7 @@
     },
     {
       "path": "spec/operations/release.md",
-      "sha256": "b02238027da830b4c571e4f4f82e46f8d0077054bf30120a52a4d8a555c2704d",
+      "sha256": "66d2e7ba99773cc8b5dc765dccbc8cb96a2408dc64941c96f7baf06d6fd95bf3",
       "module": "operations__release",
       "stories": [
         {
@@ -21353,8 +21353,18 @@
           ]
         },
         {
-          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
+          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Slopbot and the card service release with one card mode and one list of repositories",
           "line": 634,
+          "definitions": [
+            "CardsRelease",
+            "cardsPublishable",
+            "lawCardSettingsNeverDisagree",
+            "cardsValues"
+          ]
+        },
+        {
+          "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Paid human checks publish one mode across Slopbot, the site and the resolver, and only off until the tier's contract is published",
+          "line": 655,
           "definitions": [
             "ChecksMode",
             "HumanChecksRelease",
@@ -21379,7 +21389,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / A production fee-converter release keeps the RPC rotation of every active version",
-          "line": 710,
+          "line": 731,
           "definitions": [
             "FeeVersion",
             "FeeVersions",
@@ -21394,7 +21404,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / The static site publishes last and a lost response is reconciled from the provider",
-          "line": 752,
+          "line": 773,
           "definitions": [
             "ListedDeployment",
             "DeploymentListing",
@@ -21414,7 +21424,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Served bytes are verified against the deployment's own source",
-          "line": 787,
+          "line": 808,
           "definitions": [
             "ServedObservation",
             "canVerifyServed",
@@ -21429,7 +21439,7 @@
         },
         {
           "heading": "Story: Publish under the shared environment lock only while the tested source may still be deployed / Simulation samples exercise admitted and refused runs and conflicting evidence",
-          "line": 817,
+          "line": 838,
           "definitions": [
             "goodRef",
             "refValues",
@@ -21534,8 +21544,12 @@
           "line": 484
         },
         {
+          "target": "../cards/charges.md",
+          "line": 637
+        },
+        {
           "target": "../points/retainedFreshness.md",
-          "line": 795
+          "line": 816
         }
       ]
     },
