@@ -3,7 +3,7 @@ import { first, rows, sql } from "@repo/platform/d1"
 import { Refused, handle, handleRaw, json, refuse, requestBytes } from "@repo/platform/http"
 import { type CardAnswer, askRoute, cardsOrigin, noticeRoute, readRoute, refundRoute, removeRoute, startRoute } from "./client/contract.schema.vibe"
 import { firstRefund, requestRefund } from "./charges.vibe"
-import { CardServiceMisconfigured, CardSettings, paidModeOf } from "./config.vibe"
+import { CardServiceMisconfigured, CardSettings } from "./config.vibe"
 import { receiveNotice } from "./notices.vibe"
 import { readAsk, removeCard, startSaving } from "./saving.vibe"
 import { CardDeclined, StripeRefused, StripeUnavailable } from "./stripe.vibe"
@@ -19,7 +19,7 @@ schema ShownCharge {
   readonly repository: string | null
 }
 
-const modes = { CardOff: "off", CardRecord: "record", CardTest: "test", CardLive: "live" } as const
+const unpaid = { CardOff: "off", CardRecord: "record", CardTest: "test", CardLive: "live", CardPaused: "off" } as const
 
 effect function internal<A, E, R>(program: A!E!R) {
   const request = try HttpServerRequest.HttpServerRequest
@@ -32,8 +32,8 @@ effect function internal<A, E, R>(program: A!E!R) {
 }
 
 effect function readCard(githubId: number) {
-  const { mode } = try CardSettings
-  const shown = paidModeOf(mode) ?? "live"
+  const { mode, paid } = try CardSettings
+  const shown = paid ?? "live"
   const testMode = shown === "test" ? 1 : 0
   const card = try first(HolderRow, sql`SELECT state, terms_version, agreed_at FROM card_holders WHERE github_id = ${githubId} AND test_mode = ${testMode}`)
   const consent = try first(ConsentRow, sql`SELECT result FROM card_consents WHERE github_id = ${githubId} AND test_mode = ${testMode} ORDER BY agreed_at DESC, rowid DESC LIMIT 1`)
@@ -42,7 +42,7 @@ effect function readCard(githubId: number) {
     WHERE c.github_id = ${githubId} AND c.mode = ${shown} ORDER BY c.created_at DESC LIMIT 100`)
   const { status } = try firstRefund(githubId, shown)
   return {
-    mode: modes[mode],
+    mode: paid ?? unpaid[mode],
     card: card === undefined ? null : { state: card.state, termsVersion: card.terms_version, agreedAt: card.agreed_at },
     lastTry: consent?.result ?? null,
     refund: status === "recorded" ? "available" : status,
@@ -51,8 +51,7 @@ effect function readCard(githubId: number) {
 }
 
 effect function askedRefund(githubId: number) {
-  const { mode } = try CardSettings
-  return try requestRefund(githubId, paidModeOf(mode) ?? "live")
+  return try requestRefund(githubId, (try CardSettings).paid ?? "live")
 }
 
 export const cardRoutes = Layer.mergeAll(

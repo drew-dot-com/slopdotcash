@@ -1,6 +1,6 @@
 // spec/cards/charges.md, "Off is inert, record writes only a note, and a key works only in its own mode"
-import { type CardMode } from "../gen/slopbot__cardGate.effect.vibe"
-import { type KeyKind, type Readiness, readiness, repositoryAllowed } from "../gen/cards__charges.effect.vibe"
+import { type CardMode, repositoryServed } from "../gen/slopbot__cardGate.effect.vibe"
+import { type KeyKind, type Money, type Readiness, moneyOf, readiness } from "../gen/cards__charges.effect.vibe"
 
 export interface CardVars {
   readonly CARD_MODE?: string
@@ -14,6 +14,7 @@ export type PaidMode = "test" | "live"
 
 export service CardSettings {
   readonly mode: CardMode
+  readonly paid: PaidMode | undefined
   readonly readiness: Readiness
   readonly repositories: ReadonlyArray<number>
   readonly returnOrigin: string
@@ -23,8 +24,11 @@ export service CardSettings {
 
 export error CardServiceMisconfigured { message: string }
 
+const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "CardLive"], ["test", "CardTest"], ["record", "CardRecord"], ["paused", "CardPaused"]])
+const paidModes: Readonly<Record<Money, PaidMode | undefined>> = { LiveMoney: "live", TestMoney: "test", NoMoney: undefined }
+
 export function cardModeOf(value: string | undefined): CardMode {
-  return value === "live" ? "CardLive" : value === "test" ? "CardTest" : value === "record" ? "CardRecord" : "CardOff"
+  return modes.get(value) ?? "CardOff"
 }
 
 export function keyKindOf(key: string): KeyKind {
@@ -47,6 +51,7 @@ export function cardSettings(vars: CardVars) {
   const originReadable = /^https:\/\/[a-z0-9.-]+$/u.test(returnOrigin)
   return Layer.succeed(CardSettings, {
     mode,
+    paid: paidModes[moneyOf(mode, keyKindOf(key))],
     readiness: readiness(mode, keyKindOf(key), secret !== "", repositories !== undefined && originReadable, repositories?.length ?? 0),
     repositories: repositories ?? [],
     returnOrigin,
@@ -56,11 +61,7 @@ export function cardSettings(vars: CardVars) {
 }
 
 export function allows(settings: typeof CardSettings.Service, repositoryId: number) {
-  return repositoryAllowed(settings.mode, settings.repositories.length, settings.repositories.includes(repositoryId))
-}
-
-export function paidModeOf(mode: CardMode): PaidMode | undefined {
-  return mode === "CardLive" ? "live" : mode === "CardTest" ? "test" : undefined
+  return repositoryServed(settings.mode, settings.repositories.length, settings.repositories.includes(repositoryId))
 }
 
 export function misconfigured() {

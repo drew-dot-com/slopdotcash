@@ -23,10 +23,12 @@ export interface AskShape {
   readonly enabled?: boolean
   readonly outcome?: string
   readonly confirmedAt?: number
+  readonly mode?: "record" | "test" | "live"
 }
 
 export function cardWorld(vars: CardVars = {}) {
   const live = (vars.CARD_MODE ?? "live") !== "test"
+  const ownMode = vars.CARD_MODE === "test" || vars.CARD_MODE === "record" ? vars.CARD_MODE : "live"
   const memory = memoryDatabase()
   const clock = settableClock(t0)
   const stripe = stripeFake(() => clock.now(), live)
@@ -44,23 +46,31 @@ export function cardWorld(vars: CardVars = {}) {
     STRIPE_WEBHOOK_SECRET: webhookSecret,
     ...vars,
   }
-  const fetcher = bindingOf((request) => app.fetch(request, env, context))
+  const statements = new Set<string>()
+  let watched = { ...env, SLOP_DB: { ...memory.database, prepare: (text: string) => {
+    statements.add(text)
+    return memory.database.prepare(text)
+  }, batch: (prepared: Parameters<typeof memory.database.batch>[0]) => memory.database.batch(prepared) } as typeof memory.database }
+  function redeploy(changed: CardVars) {
+    watched = { ...watched, ...changed }
+  }
+  const fetcher = bindingOf((request) => app.fetch(request, watched, context))
 
   effect function put(text: string, ...params: ReadonlyArray<SqlValue>) {
     try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).run()))
   }
-  effect function all(text: string) {
-    return (try orDie(tryPromise(() => memory.database.prepare(text).bind().all()))).results
+  effect function all(text: string, ...params: ReadonlyArray<SqlValue>) {
+    return (try orDie(tryPromise(() => memory.database.prepare(text).bind(...params).all()))).results
   }
   effect function run(cron: string) {
-    return Effect.as(tryPromise(() => app.scheduled({ cron, scheduledTime: clock.now() }, env, context)), "ran" as const) catch () => "failed" as const
+    return Effect.as(tryPromise(() => app.scheduled({ cron, scheduledTime: clock.now() }, watched, context)), "ran" as const) catch () => "failed" as const
   }
   effect function ask(repository: number, pull: number, author: number, shape: AskShape = {}) {
     const at = new Date(clock.now()).toISOString()
     const commented = shape.commented ?? true
     try put("INSERT INTO card_repositories VALUES (?, 900, 'ada', 'tool', ?, ?, 500, ?) ON CONFLICT DO NOTHING", repository, shape.enabled === false ? 0 : 1, at, at)
     if (shape.trusted === true) try put("INSERT INTO card_trusted VALUES (?, ?, 500, ?)", repository, author, at)
-    try put("INSERT INTO card_asks VALUES (?, ?, ?, 'person', ?, ?, ?, 'asked')", repository, pull, author, at, commented ? at : null, commented ? 77 : null)
+    try put("INSERT INTO card_asks VALUES (?, ?, ?, ?, ?, ?, ?, 'asked', ?)", repository, pull, author, `person-${author}`, at, commented ? at : null, commented ? 77 : null, shape.mode ?? ownMode)
   }
   effect function confirm(repository: number, pull: number, author: number, shape: AskShape = {}) {
     const at = new Date(clock.now()).toISOString()
@@ -70,7 +80,7 @@ export function cardWorld(vars: CardVars = {}) {
     try put("UPDATE card_rejections SET outcome = ? WHERE repository_id = ? AND pull_number = ?", outcome, repository, pull)
   }
   effect function post(body: string, header: string) {
-    const response = try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/stripe`, body, header), env, context)))
+    const response = try orDie(tryPromise(() => app.fetch(noticeRequest(`${cardsOrigin}/v1/cards/stripe`, body, header), watched, context)))
     return response.status
   }
   let events = 0
@@ -98,7 +108,7 @@ export function cardWorld(vars: CardVars = {}) {
   function sends() {
     return stripe.calls.filter((call) => call.method === "POST" && call.path === "/v1/payment_intents")
   }
-  return { clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
+  return { redeploy, statements, clock, stripe, logs: logs.lines, alerts, mail, put, all, run, ask, confirm, mark, post, notice, cards, open, saveCard, charges, holder, sends }
 }
 
 export type World = ReturnType<typeof cardWorld>

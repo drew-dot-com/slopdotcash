@@ -7,9 +7,10 @@ import { byCron, worker } from "@repo/platform/worker"
 import { administrator } from "./alerts.vibe"
 import { chargeRejections, recordCharges, refundCharges } from "./charges.vibe"
 import { compareRecords } from "./compare.vibe"
+import { returnsMoney } from "../gen/cards__charges.effect.vibe"
 import { CardSettings, type CardVars, cardSettings, misconfigured } from "./config.vibe"
 import { cardRoutes } from "./routes.vibe"
-import { detachRemoved } from "./saving.vibe"
+import { detachWaiting } from "./saving.vibe"
 
 export interface Env extends CardVars {
   readonly SLOP_DB: D1Database
@@ -26,10 +27,10 @@ const noSessions = Layer.succeed(Caller, {
   },
 })
 
-effect function whenReady<A, E, R>(program: A!E!R) {
+effect function whenPaid<A, E, R>(program: A!E!R) {
   const { readiness } = try CardSettings
   if (readiness === "Misconfigured") throw misconfigured()
-  if (readiness === "Ready") try program
+  if (returnsMoney(readiness)) try program
 }
 
 effect function noted() {
@@ -42,12 +43,12 @@ export function cardsWorker(internet: Layer.Layer<HttpClient.HttpClient>) {
     routes: cardRoutes,
     scheduled: byCron({
       [chargeCron]: [
-        { name: "refund", run: () => whenReady(refundCharges()) },
+        { name: "refund", run: () => whenPaid(refundCharges()) },
         { name: "record", run: () => noted() },
-        { name: "charge", run: () => whenReady(chargeRejections()) },
-        { name: "detach", run: () => whenReady(Effect.asVoid(detachRemoved(detachesPerRun))) },
+        { name: "charge", run: () => whenPaid(chargeRejections()) },
+        { name: "detach", run: () => whenPaid(detachWaiting(detachesPerRun)) },
       ],
-      [compareCron]: [{ name: "compare", run: () => whenReady(Effect.asVoid(compareRecords())) }],
+      [compareCron]: [{ name: "compare", run: () => whenPaid(Effect.asVoid(compareRecords())) }],
     }),
   })
 }

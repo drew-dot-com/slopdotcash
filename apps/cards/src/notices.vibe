@@ -3,16 +3,18 @@ import { nowSeconds } from "@repo/platform/clock"
 import { hmacSha256Hex, timingSafeEqual, utf8 } from "@repo/platform/crypto"
 import { first, sql } from "@repo/platform/d1"
 import { refuse } from "@repo/platform/http"
-import { type Notice, signedInTime } from "../gen/cards__charges.effect.vibe"
+import { type Notice, returnsMoney, signedInTime } from "../gen/cards__charges.effect.vibe"
 import { type Payer, applyNotice } from "./charges.vibe"
-import { CardSettings, type PaidMode, misconfigured, paidModeOf } from "./config.vibe"
+import { CardSettings, type PaidMode, misconfigured } from "./config.vibe"
 import { finishSaving } from "./saving.vibe"
-import { Metadata, chargeKind, payment } from "./stripe.vibe"
+import { Metadata, chargeKind, payment, refundStands } from "./stripe.vibe"
 
 const Event = Schema.Struct({ id: Schema.String, type: Schema.String, livemode: Schema.Boolean, data: Schema.Struct({ object: Schema.Unknown }) })
 const FinishedPage = Schema.Struct({ mode: Schema.Literal("setup"), metadata: Metadata, setup_intent: Schema.String })
 const PaymentNotice = Schema.Struct({ id: Schema.String, metadata: Metadata })
 const ChargeNotice = Schema.Struct({ payment_intent: Schema.NullOr(Schema.String), refunded: Schema.optional(Schema.Boolean) })
+const RefundNotice = Schema.Struct({ payment_intent: Schema.NullOr(Schema.String), status: Schema.NullOr(Schema.String) })
+schema FailedRefund { readonly refund_failed_at: string | null }
 schema PullRow { readonly repository_id: number; readonly pull_number: number }
 
 export effect function signedBytes(bytes: Uint8Array, header: string | undefined) {
@@ -37,7 +39,7 @@ function pullOf(metadata: Readonly<Record<string, string>>): Payer | undefined {
   return metadata.kind === chargeKind && Number.isSafeInteger(repositoryId) && Number.isSafeInteger(pullNumber) ? { repositoryId, pullNumber } : undefined
 }
 
-effect function pullPaidBy(paymentId: string, mode: PaidMode) {
+export effect function pullPaidBy(paymentId: string, mode: PaidMode) {
   const row = try first(PullRow, sql`SELECT repository_id, pull_number FROM card_charges WHERE payment_ref = ${paymentId} AND mode = ${mode}`)
   if (row !== undefined) return { repositoryId: row.repository_id, pullNumber: row.pull_number } satisfies Payer
   return pullOf((try payment(paymentId)).metadata)
@@ -49,11 +51,24 @@ effect function onPayment(object: unknown, mode: PaidMode, notice: Notice) {
   if (pull !== undefined) try applyNotice(mode, pull, notice, seen.id)
 }
 
+effect function failedBefore(pull: Payer, mode: PaidMode) {
+  const row = try first(FailedRefund, sql`SELECT refund_failed_at FROM card_charges WHERE repository_id = ${pull.repositoryId} AND pull_number = ${pull.pullNumber} AND mode = ${mode}`)
+  return row !== undefined && row.refund_failed_at !== null
+}
+
 effect function onCharge(object: unknown, mode: PaidMode, notice: Notice) {
   const seen = try Schema.decodeUnknownEffect(ChargeNotice)(object)
   if (seen.payment_intent === null || notice === "PaymentRefunded" && seen.refunded !== true) return
   const pull = try pullPaidBy(seen.payment_intent, mode)
-  if (pull !== undefined) try applyNotice(mode, pull, notice, seen.payment_intent)
+  if (pull === undefined || notice === "PaymentRefunded" && (try failedBefore(pull, mode)) && !(try refundStands(seen.payment_intent))) return
+  try applyNotice(mode, pull, notice, seen.payment_intent)
+}
+
+effect function onRefund(object: unknown, mode: PaidMode) {
+  const { payment_intent: paid, status } = try Schema.decodeUnknownEffect(RefundNotice)(object)
+  if (paid === null || status !== "failed" && status !== "canceled") return
+  const pull = try pullPaidBy(paid, mode)
+  if (pull !== undefined && !(try refundStands(paid))) try applyNotice(mode, pull, "PaymentRefundFailed", paid)
 }
 
 effect function handled(type: string, object: unknown, mode: PaidMode) {
@@ -73,6 +88,10 @@ effect function handled(type: string, object: unknown, mode: PaidMode) {
     case "charge.refunded":
       try onCharge(object, mode, "PaymentRefunded")
       return
+    case "refund.failed":
+    case "refund.updated":
+      try onRefund(object, mode)
+      return
     case "charge.dispute.created":
       try onCharge(object, mode, "PaymentDisputed")
       return
@@ -84,8 +103,8 @@ effect function handled(type: string, object: unknown, mode: PaidMode) {
 export effect function receiveNotice(bytes: Uint8Array, header: string | undefined) {
   const settings = try CardSettings
   if (settings.readiness === "Misconfigured") throw misconfigured()
-  const mode = paidModeOf(settings.mode)
-  if (settings.readiness !== "Ready" || mode === undefined) throw refuse(503, "cards_off", "The card service is off")
+  const mode = settings.paid
+  if (!returnsMoney(settings.readiness) || mode === undefined) throw refuse(503, "cards_off", "The card service is off")
   if (!(try signedBytes(bytes, header))) throw refuse(400, "invalid_signature", "The signature does not match")
   const text = try Effect.try({ try: () => JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) as unknown, catch: () => refuse(400, "invalid_request", "The notice is not JSON") })
   const event = Schema.decodeUnknownEffect(Event)(text) catch effect () => { throw refuse(400, "invalid_request", "The notice is not a Stripe event") }

@@ -8,6 +8,7 @@ const answerBytes = 4 * 1024 * 1024
 const timeoutMs = 20_000
 const pageSize = 100
 const maxPages = 20
+const detachPasses = 5
 
 export error StripeUnavailable {
   status: number
@@ -58,6 +59,10 @@ export const SetupIntent = Schema.Struct({
 
 const MethodPage = Schema.Struct({ data: Schema.Array(Schema.Struct({ id: Reference })), has_more: Schema.Boolean })
 const Refund = Schema.Struct({ id: Reference, status: Schema.NullOr(Schema.String) })
+const RefundPage = Schema.Struct({ data: Schema.Array(Refund), has_more: Schema.Boolean })
+const Dispute = Schema.Struct({ id: Reference, livemode: Schema.Boolean, payment_intent: Schema.NullOr(Reference) })
+type Dispute = typeof Dispute.Type
+const DisputePage = Schema.Struct({ data: Schema.Array(Dispute), has_more: Schema.Boolean })
 const Failure = Schema.Struct({ error: Schema.Struct({
   type: Schema.optional(Schema.String),
   code: Schema.optional(Schema.String),
@@ -106,12 +111,13 @@ effect function write<S extends Schema.Constraint>(schema: S, path: string, form
 export interface CardPage {
   readonly consentId: string
   readonly customer: string | undefined
+  readonly login: string
   readonly successUrl: string
   readonly cancelUrl: string
   readonly expiresAt: number
 }
 
-export effect function openCardPage(page: CardPage) {
+effect function cardPage(page: CardPage, key: string) {
   return try write(Session, "/v1/checkout/sessions", {
     mode: "setup",
     "payment_method_types[0]": "card",
@@ -121,8 +127,17 @@ export effect function openCardPage(page: CardPage) {
     success_url: page.successUrl,
     cancel_url: page.cancelUrl,
     expires_at: String(page.expiresAt),
+    "custom_text[submit][message]": `This card is for the GitHub account **${page.login}**. If that is not you, close this page.`,
     ...(page.customer === undefined ? { customer_creation: "always" } : { customer: page.customer }),
-  }, `card-page:${page.consentId}`)
+  }, key)
+}
+
+export effect function openCardPage(page: CardPage) {
+  const key = `card-page:${page.consentId}`
+  return cardPage(page, key) catch effect (error) => {
+    if (page.customer === undefined || error._tag !== "StripeRefused" || error.code !== "resource_missing") throw error
+    return try cardPage({ ...page, customer: undefined }, `${key}:new-customer`)
+  }
 }
 
 export effect function setupIntent(id: string) {
@@ -163,27 +178,62 @@ export effect function payment(id: string) {
   return try read(Payment, `/v1/payment_intents/${encodeURIComponent(id)}`, [["expand[]", "latest_charge"]])
 }
 
-export effect function paymentsSince(seconds: number) {
-  const found: Payment[] = []
+effect function listed<A extends { readonly id: string }, S extends Schema.Constraint & { readonly Type: { readonly data: ReadonlyArray<A>; readonly has_more: boolean } }>(schema: S, path: string, query: ReadonlyArray<readonly [string, string]>) {
+  const found: A[] = []
   let after: string | undefined
   for (let page = 0; page < maxPages; page++) {
-    const listed = try read(PaymentPage, "/v1/payment_intents", [["created[gte]", String(seconds)], ["limit", String(pageSize)], ["expand[]", "data.latest_charge"], ...after === undefined ? [] : [["starting_after", after] as const]])
-    found.push(...listed.data.filter((entry) => entry.metadata.kind === chargeKind))
-    after = listed.data.at(-1)?.id
-    if (!listed.has_more || after === undefined) return found
+    const answer = try read(schema, path, [["limit", String(pageSize)], ...query, ...after === undefined ? [] : [["starting_after", after] as const]])
+    found.push(...answer.data)
+    after = answer.data.at(-1)?.id
+    if (!answer.has_more || after === undefined) return found
   }
-  throw new StripeUnavailable({ status: 200, code: "too_many_payments" })
+  throw new StripeUnavailable({ status: 200, code: "too_many_pages" })
+}
+
+export effect function paymentsSince(seconds: number) {
+  const found: ReadonlyArray<Payment> = try listed(PaymentPage, "/v1/payment_intents", [["created[gte]", String(seconds)], ["expand[]", "data.latest_charge"]])
+  return found.filter((entry) => entry.metadata.kind === chargeKind)
+}
+
+export effect function disputesSince(seconds: number) {
+  const found: ReadonlyArray<Dispute> = try listed(DisputePage, "/v1/disputes", [["created[gte]", String(seconds)]])
+  return found
+}
+
+function onItsWay(status: string | null) {
+  return status === "succeeded" || status === "pending"
 }
 
 export effect function refund(paymentId: string, repositoryId: number, pullNumber: number) {
-  return try write(Refund, "/v1/refunds", { payment_intent: paymentId }, `card-refund:${repositoryId}:${pullNumber}`)
+  const made = try write(Refund, "/v1/refunds", { payment_intent: paymentId }, `card-refund:${repositoryId}:${pullNumber}`)
+  return onItsWay(made.status)
 }
 
-export effect function detachAllBut(customer: string, kept: string | undefined) {
-  const listed = try read(MethodPage, `/v1/customers/${encodeURIComponent(customer)}/payment_methods`, [["limit", String(pageSize)]])
-  if (listed.has_more) throw new StripeUnavailable({ status: 200, code: "too_many_methods" })
-  for (const method of listed.data) {
-    if (method.id === kept) continue
-    try write(Schema.Struct({ id: Reference }), `/v1/payment_methods/${encodeURIComponent(method.id)}/detach`, {}, `card-detach:${method.id}`)
+export effect function refundStands(paymentId: string) {
+  const found: ReadonlyArray<typeof Refund.Type> = try listed(RefundPage, "/v1/refunds", [["payment_intent", paymentId]])
+  return found.some((entry) => onItsWay(entry.status))
+}
+
+effect function detachPass<E, R>(customer: string, kept: () => (string | undefined)!E!R) {
+  const found = read(MethodPage, `/v1/customers/${encodeURIComponent(customer)}/payment_methods`, [["limit", String(pageSize)]]) catch effect (error) => {
+    if (error._tag === "StripeRefused" && error.code === "resource_missing") return { data: [], has_more: false }
+    throw error
   }
+  let refusals = 0
+  for (const method of found.data) {
+    if (method.id === (try kept())) continue
+    write(Schema.Struct({ id: Reference }), `/v1/payment_methods/${encodeURIComponent(method.id)}/detach`, {}, `card-detach:${method.id}`) catch effect (error) => {
+      if (error._tag !== "StripeRefused") throw error
+      refusals += 1
+      return undefined
+    }
+  }
+  return !found.has_more && refusals === 0
+}
+
+export effect function detachAllBut<E, R>(customer: string, kept: () => (string | undefined)!E!R) {
+  for (let pass = 0; pass < detachPasses; pass++) {
+    if (try detachPass(customer, kept)) return
+  }
+  throw new StripeUnavailable({ status: 200, code: "cards_still_attached" })
 }

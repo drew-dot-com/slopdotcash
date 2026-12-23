@@ -6,7 +6,7 @@ import { outboundVia } from "@repo/platform/http"
 import type { PaidMode } from "./config.vibe"
 
 export interface CardAlert {
-  readonly kind: "daily-limit" | "records-differ"
+  readonly kind: "daily-limit" | "records-differ" | "refunds-waiting" | "refund-failed" | "page-limit"
   readonly mode: PaidMode
   readonly day: string
   readonly count: number

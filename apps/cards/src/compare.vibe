@@ -3,18 +3,27 @@ import { isoAt, nowSeconds } from "@repo/platform/clock"
 import { rows, sql } from "@repo/platform/d1"
 import { agrees, compareSeconds, stuckSeconds } from "../gen/cards__charges.effect.vibe"
 import { alertOnce } from "./alerts.vibe"
-import { ChargeRow, chargeStates, paidPull, pullKey, seenOf } from "./charges.vibe"
-import { CardSettings, paidModeOf } from "./config.vibe"
-import { type Payment, paymentsSince } from "./stripe.vibe"
+import { ChargeRow, applyNotice, chargeStates, paidPull, pullKey, seenOf } from "./charges.vibe"
+import { CardSettings, type PaidMode } from "./config.vibe"
+import { pullPaidBy } from "./notices.vibe"
+import { type Payment, disputesSince, paymentsSince } from "./stripe.vibe"
+
+effect function missedDisputes(mode: PaidMode, since: number) {
+  for (const dispute of try disputesSince(since)) {
+    if (dispute.payment_intent === null || dispute.livemode !== (mode === "live")) continue
+    const pull = try pullPaidBy(dispute.payment_intent, mode)
+    if (pull !== undefined) try applyNotice(mode, pull, "PaymentDisputed", dispute.payment_intent)
+  }
+}
 
 export effect function compareRecords() {
-  const { mode: set } = try CardSettings
-  const mode = paidModeOf(set)
+  const { paid: mode } = try CardSettings
   if (mode === undefined) return 0
   const now = try nowSeconds()
   const since = now - compareSeconds
+  try missedDisputes(mode, since)
   const payments = try paymentsSince(since)
-  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, payment_ref, state, created_at, updated_at FROM card_charges
+  const charges = try rows(ChargeRow, sql`SELECT repository_id, pull_number, github_id, payment_ref, state, created_at, updated_at, method_ref, refund_failed_at FROM card_charges
     WHERE mode = ${mode} AND created_at >= ${try isoAt((since - stuckSeconds) * 1000)}`)
   const byPull = new Map<string, Payment[]>()
   for (const payment of payments) byPull.set(paidPull(payment), [...byPull.get(paidPull(payment)) ?? [], payment])

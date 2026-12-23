@@ -15,6 +15,19 @@ interface FakePayment {
   latest_charge: { id: string; refunded: boolean; disputed: boolean };
 }
 
+type RefundFate = "succeeded" | "pending" | "failed" | "unavailable";
+
+interface FakeRefund {
+  readonly id: string;
+  readonly payment_intent: string;
+  status: string;
+}
+
+interface Answer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
 interface FakePage {
   readonly id: string;
   readonly consent: string;
@@ -37,10 +50,28 @@ export interface StripeCall {
   readonly form: Readonly<Record<string, string>>;
 }
 
+const allowed: Readonly<Record<string, RegExp>> = {
+  "/v1/checkout/sessions": /^(?:mode|payment_method_types\[0\]|client_reference_id|metadata\[consent\]|setup_intent_data\[metadata\]\[consent\]|success_url|cancel_url|expires_at|customer|customer_creation|custom_text\[submit\]\[message\])$/u,
+  "/v1/payment_intents": /^(?:amount|currency|customer|payment_method|payment_method_types\[0\]|off_session|confirm|description|metadata\[(?:kind|repository|pull|person)\]|expand\[0\])$/u,
+  "/v1/refunds": /^payment_intent$/u,
+};
+const required: Readonly<Record<string, readonly string[]>> = {
+  "/v1/checkout/sessions": ["mode", "success_url", "expires_at"],
+  "/v1/payment_intents": ["amount", "currency", "customer", "payment_method", "off_session", "confirm"],
+  "/v1/refunds": ["payment_intent"],
+};
 const keyLifetime = 24 * 60 * 60 * 1000;
 
 function failure(type: string, code: string, extra: object = {}) {
   return { error: { type, code, message: "4242 is a private message", ...extra } };
+}
+
+function invalid(path: string, form: Readonly<Record<string, string>>): Answer | undefined {
+  const known = allowed[path] ?? /^$/u;
+  if (Object.keys(form).some((name) => !known.test(name))) return { status: 400, body: failure("invalid_request_error", "parameter_unknown") };
+  if ((required[path] ?? []).some((name) => (form[name] ?? "") === "")) return { status: 400, body: failure("invalid_request_error", "parameter_missing") };
+  if (path === "/v1/checkout/sessions" && (form.customer === undefined) === (form.customer_creation === undefined)) return { status: 400, body: failure("invalid_request_error", "parameter_invalid") };
+  return (form["custom_text[submit][message]"] ?? "").length > 1200 ? { status: 400, body: failure("invalid_request_error", "parameter_invalid") } : undefined;
 }
 
 /** @throws {never} */
@@ -53,6 +84,11 @@ export function stripeFake(now: () => number, live: boolean) {
   const payments: FakePayment[] = [];
   const pages: FakePage[] = [];
   const attached = new Map<string, string>();
+  const deleted = new Set<string>();
+  const refunds: FakeRefund[] = [];
+  const refundFates = new Map<string, RefundFate>();
+  const disputes: { id: string; payment_intent: string; livemode: boolean; created: number }[] = [];
+  const during: { detach: ((method: string) => Promise<void>) | undefined; detached: (() => Promise<void>) | undefined } = { detach: undefined, detached: undefined };
   const saved = new Map<string, Saved>();
   const calls: StripeCall[] = [];
   const fates: Fate[] = [];
@@ -81,29 +117,43 @@ export function stripeFake(now: () => number, live: boolean) {
     return fate === "decline" ? { status: 402, body: failure("card_error", "card_declined", { payment_intent: payment }) } : { status: 200, body: payment };
   }
 
-  function posted(path: string, form: Record<string, string>): { status: number; body: unknown } {
+  function refunded(form: Record<string, string>): Answer {
+    const payment = payments.find((entry) => entry.id === form.payment_intent);
+    if (payment === undefined) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
+    if (payment.latest_charge.disputed) return { status: 400, body: failure("invalid_request_error", "charge_disputed") };
+    if (payment.latest_charge.refunded) return { status: 400, body: failure("invalid_request_error", "charge_already_refunded") };
+    const fate = refundFates.get(payment.id) ?? "succeeded";
+    if (fate === "unavailable") return { status: 500, body: failure("api_error", "down") };
+    const refund: FakeRefund = { id: next("re"), payment_intent: payment.id, status: fate };
+    refunds.push(refund);
+    if (fate !== "failed") payment.latest_charge = { ...payment.latest_charge, refunded: true };
+    return { status: 200, body: { ...refund } };
+  }
+
+  function posted(path: string, form: Record<string, string>): Answer {
     if (path === "/v1/checkout/sessions") {
+      if (deleted.has(form.customer ?? "")) return { status: 400, body: failure("invalid_request_error", "resource_missing") };
       const page: FakePage = { id: next("cs"), consent: form["metadata[consent]"] ?? "", customer: form.customer ?? next("cus"), setupIntent: next("seti"), method: undefined };
       pages.push(page);
       return { status: 200, body: { id: page.id, livemode: live, url: `https://checkout.stripe.com/c/${page.id}` } };
     }
     if (path === "/v1/payment_intents") return pay(form);
-    if (path === "/v1/refunds") {
-      const payment = payments.find((entry) => entry.id === form.payment_intent);
-      if (payment === undefined) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
-      if (payment.latest_charge.refunded) return { status: 400, body: failure("invalid_request_error", "charge_already_refunded") };
-      payment.latest_charge = { ...payment.latest_charge, refunded: true };
-      return { status: 200, body: { id: next("re"), status: "succeeded" } };
-    }
+    if (path === "/v1/refunds") return refunded(form);
     const method = /^\/v1\/payment_methods\/(\w+)\/detach$/u.exec(path)?.[1];
     if (method !== undefined && detachable) {
-      attached.delete(method);
+      if (!attached.delete(method)) return { status: 400, body: failure("invalid_request_error", "payment_method_unexpected_state") };
       return { status: 200, body: { id: method } };
     }
     return { status: 503, body: failure("api_error", "down") };
   }
 
-  function got(url: URL): { status: number; body: unknown } {
+  function pageOf<T extends { readonly id: string }>(url: URL, entries: readonly T[]): Answer {
+    const after = url.searchParams.get("starting_after");
+    const from = after === null ? 0 : entries.findIndex((entry) => entry.id === after) + 1;
+    return { status: 200, body: { data: entries.slice(from, from + 2), has_more: entries.length > from + 2 } };
+  }
+
+  function got(url: URL): Answer {
     const intent = /^\/v1\/setup_intents\/(\w+)$/u.exec(url.pathname)?.[1];
     if (intent !== undefined) {
       const page = pages.find((entry) => entry.setupIntent === intent);
@@ -113,15 +163,18 @@ export function stripeFake(now: () => number, live: boolean) {
     }
     if (url.pathname === "/v1/payment_intents") {
       const since = Number(url.searchParams.get("created[gte]"));
-      const after = url.searchParams.get("starting_after");
-      const listed = payments.filter((entry) => entry.created >= since).toReversed();
-      const from = after === null ? 0 : listed.findIndex((entry) => entry.id === after) + 1;
-      return { status: 200, body: { data: listed.slice(from, from + 2), has_more: listed.length > from + 2 } };
+      return pageOf(url, payments.filter((entry) => entry.created >= since).toReversed());
     }
+    if (url.pathname === "/v1/disputes") {
+      const since = Number(url.searchParams.get("created[gte]"));
+      return pageOf(url, disputes.filter((entry) => entry.created >= since).toReversed());
+    }
+    if (url.pathname === "/v1/refunds") return pageOf(url, refunds.filter((entry) => entry.payment_intent === url.searchParams.get("payment_intent")).toReversed());
     const one = /^\/v1\/payment_intents\/(\w+)$/u.exec(url.pathname)?.[1];
     const payment = payments.find((entry) => entry.id === one);
     if (payment !== undefined) return { status: 200, body: payment };
     const customer = /^\/v1\/customers\/(\w+)\/payment_methods$/u.exec(url.pathname)?.[1];
+    if (customer !== undefined && deleted.has(customer)) return { status: 404, body: failure("invalid_request_error", "resource_missing") };
     if (customer !== undefined) return { status: 200, body: { data: [...attached].filter(([, owner]) => owner === customer).map(([id]) => ({ id })), has_more: false } };
     return { status: 404, body: failure("invalid_request_error", "resource_missing") };
   }
@@ -132,6 +185,25 @@ export function stripeFake(now: () => number, live: boolean) {
     calls,
     attached,
     fates,
+    refunds,
+    refundFates,
+    during,
+    /** @throws {never} */
+    deleteCustomer(customer: string): void {
+      deleted.add(customer);
+      for (const [method, owner] of attached) if (owner === customer) attached.delete(method);
+    },
+    /** @throws {never} */
+    dispute(payment: string): void {
+      const found = payments.find((entry) => entry.id === payment);
+      if (found !== undefined) found.latest_charge = { ...found.latest_charge, disputed: true };
+      disputes.push({ id: next("du"), payment_intent: payment, livemode: live, created: Math.floor(now() / 1000) });
+    },
+    /** @throws {never} */
+    failRefund(payment: string) {
+      for (const refund of refunds) if (refund.payment_intent === payment) refund.status = "failed";
+      return { id: refunds.find((refund) => refund.payment_intent === payment)?.id ?? "", payment_intent: payment, status: "failed" };
+    },
     /** @throws {never} */
     setReadable(value: boolean): void {
       readable = value;
@@ -162,16 +234,20 @@ export function stripeFake(now: () => number, live: boolean) {
         return Response.json(answer.body, { status: answer.status });
       }
       const fate = url.pathname === "/v1/payment_intents" && fates[0] !== "decline" ? fates.shift() : undefined;
+      const wrong = invalid(url.pathname, form);
+      if (wrong !== undefined) return Response.json(wrong.body, { status: wrong.status });
       if (fate === "loseRequest") throw new TypeError("connection lost");
-      if (fate === "unavailable") return Response.json(failure("api_error", "down"), { status: 500 });
       if (fate === "limited") return Response.json(failure("invalid_request_error", "rate_limit"), { status: 429 });
       const before = key === null ? undefined : saved.get(key);
       if (before !== undefined && now() - before.at < keyLifetime) {
         if (before.form !== text) return Response.json(failure("idempotency_error", "idempotency_key_in_use"), { status: 400 });
         return Response.json(before.body, { status: before.status });
       }
-      const answer = posted(url.pathname, form);
-      if (key !== null && answer.status < 400) saved.set(key, { at: now(), form: text, status: answer.status, body: structuredClone(answer.body) });
+      const detaching = /^\/v1\/payment_methods\/(\w+)\/detach$/u.exec(url.pathname)?.[1];
+      if (detaching !== undefined) await during.detach?.(detaching);
+      const answer = fate === "unavailable" ? { status: 500, body: failure("api_error", "down") } : posted(url.pathname, form);
+      if (detaching !== undefined) await during.detached?.();
+      if (key !== null && answer.status !== 503) saved.set(key, { at: now(), form: text, status: answer.status, body: structuredClone(answer.body) });
       if (fate === "loseAnswer") throw new TypeError("connection lost");
       return Response.json(answer.body, { status: answer.status });
     }) as typeof globalThis.fetch,
