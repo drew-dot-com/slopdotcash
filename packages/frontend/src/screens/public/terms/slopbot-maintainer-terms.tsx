@@ -35,11 +35,11 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
     <p className="text-base">
       <strong>
         When a contributor pays for a rejected pull request, your project can
-        get part of it. Payouts have not started yet.
+        get part of it. Payouts for cards have not started yet. Until they do,
+        we record what each project gets.
         {deposits
-          ? " That is so for cards and for stablecoin deposits."
-          : null}{" "}
-        Until they do, we record what each project gets.
+          ? " Your part of a stablecoin deposit is paid each month."
+          : null}
       </strong>
     </p>
   ),
@@ -125,9 +125,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       <h2>Payouts</h2>
       <p>
-        Payouts have not started yet, and we have no start date to give you. We
-        will update these terms before the first one. This is how we plan to run
-        them:
+        Payouts for cards have not started yet, and we have no start date to
+        give you. We will update these terms before the first one. This is how
+        we plan to run them:
       </p>
       <ul>
         <li>
@@ -199,9 +199,10 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               its own money. It is not the contributor&apos;s money held for you.
             </li>
             <li>
-              Slop Cash plans to pay it each month to the wallet you set. Those
-              payouts have not started yet, and there is no start date. Until
-              then it is recorded, with no {waitDays}-day wait.
+              Slop Cash pays it at the start of the next month to the wallet you
+              set, with no {waitDays}-day wait. A payment can wait longer, for
+              example when a wallet, an account or a repository&apos;s owner has
+              to be checked. It is then paid as soon as nothing stands in the way.
             </li>
             <li>
               A few requests from 25 and 26 December 2026 name your
@@ -211,7 +212,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             <li>
               Your share has to be on, and someone with admin access has to set
               the wallet on the <a href="/slopbot/setup">setup page</a>. Without
-              a wallet, a kept deposit goes to Slop Cash.
+              one, new requests give nothing and any part you have waits.
             </li>
             <li>
               New requests stop offering your project a part at about{" "}
@@ -225,8 +226,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               USDC on Base and USDG on Robinhood Chain.
             </li>
             <li>
-              A new address applies to new requests. A request that already names
-              your old address keeps it.
+              Each part goes to the wallet set when Slop Cash pays it, once it
+              has been set for 7 days. Requests that name an old address keep it.
             </li>
             <li>
               A deposit is kept at least {depositTerms.noticeDays} days after the

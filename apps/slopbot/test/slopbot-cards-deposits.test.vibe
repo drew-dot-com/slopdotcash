@@ -101,7 +101,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     const told = try newPull(earns, "otto", "Told")
     try check(earns, told)
     try same([try firstComment(earns, told), try deposit(earns, told)], [
-      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "It goes to Slop Cash, which plans to pay the project part of it. Payouts to projects have not started yet.")}\n\nYou have 24 hours. You can come back later.`,
+      `${lead} or pay a refundable deposit before a maintainer reviews their work.\n\n${choices(earns, told, " The project gets part of that.", "It goes to Slop Cash, which pays the project part of it.")}\n\nYou have 24 hours. You can come back later.`,
       { kept_to: feeWalletKey, shared: 1, paid: 0, outcome: null },
     ])
     try write(`UPDATE card_wallets SET address = '0x00000000000000000000000000000000000000b2' WHERE repository_id = ${earns.repositoryId}`)

@@ -29,7 +29,7 @@ export function TransactionLink({ network, hash, label }: { network: string; has
 }
 
 function sharedText({ namesProject }: ShownRecord): string {
-  return namesProject ? `The contract pays the project ${projectPart} of it and Slop Cash ${slopPart}.` : `Slop Cash plans to pay the project ${projectPart} of it. Payouts to projects have not started yet.`;
+  return namesProject ? `The contract pays the project ${projectPart} of it and Slop Cash ${slopPart}.` : `Slop Cash pays the project ${projectPart} of it, in the month after.`;
 }
 
 function outcomeText(record: ShownRecord, held: string): string {

@@ -243,7 +243,7 @@ describe("Pay the card gate's deposit", () => {
   it("says Slop Cash keeps a shared deposit and pays later", async () => {
     const chain = fakeChain({ atomic: false });
     await open({ record: record(both(), { shared: true }) });
-    await says("If it's kept, Slop Cash keeps it and plans to pay the project US$3.75 of it from its own money. Payouts to projects have not started yet.");
+    await says("If it's kept, Slop Cash keeps it and pays the project US$3.75 of it from its own money, in the month after.");
     await userEvent.click(button("Pay from a wallet"));
     await expect.element(page.getByRole("heading", { name: "Pay from a wallet" })).toBeVisible();
     announce(crypto.randomUUID(), chain.provider);
@@ -278,7 +278,7 @@ describe("Pay the card gate's deposit", () => {
     ["held", { record: record([], { paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["due back", { record: record([], { paid: paid(), outcome: "refund_due" }) }, "The deposit is due back to the wallet that paid it.", false],
     ["sent back", { record: record([], { paid: paid("robinhood-split", { token: way(robinhood).token }), outcome: "refunded", resolveTransaction: hash }) }, "The deposit was sent back to the wallet that paid it.", false],
-    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash plans to pay the project US$3.75 of it. Payouts to projects have not started yet.", false],
+    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash pays the project US$3.75 of it, in the month after.", false],
     ["kept and split by the contract", { record: record([], { shared: true, paysProject: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. The contract pays the project US$3.75 of it and Slop Cash US$1.25.", false],
     ["on hold", { record: record([], { shared: true, onHold: true, paid: paid(), outcome: "kept_due" }) }, "This deposit is on hold. Email hello@slop.cash.", false],
     ["kept without one", { record: record([], { paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: it was sent to Slop's fee wallet.", false],
@@ -371,10 +371,10 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and still says payouts have not started", async () => {
+  it("/slopbot offers both and says that deposits are paid and cards are not yet", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
-    await says("Payouts have not started yet, for cards or for deposits.");
+    await says("Slop Cash keeps the deposit and pays your project US$3.75 of it, in the month after, to the wallet you set. Payouts for cards have not started yet.");
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
@@ -385,6 +385,8 @@ describe("Read about deposits only once they are open", () => {
     await says("Slop Cash provides this. Rowoon Inc. does not, and has no part in it.");
     await says("neither you nor Slop Cash can give it back.");
     await says("at about US$100 a month");
+    await says("Slop Cash pays it at the start of the next month to the wallet you set, with no 60-day wait.");
+    await says("Each part goes to the wallet set when Slop Cash pays it, once it has been set for 7 days.");
     await says("saved a card or paid a deposit.");
     await says("Deposits not yet kept go back to the contributors");
     await says("Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine");
@@ -419,7 +421,7 @@ describe("Read about deposits only once they are open", () => {
       "Half of what Slop Cash keeps from deposits, after any project's part, goes to buying SLOP, and half of the SLOP bought is burned.",
       "Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine",
       "By paying, you confirm that none of this is you.",
-      "those payouts have not started yet",
+      "We pay projects at the start of each month, for the month before.",
       "Nothing about that is guaranteed",
       "You pay the network fee to send it.",
       "45 days",
