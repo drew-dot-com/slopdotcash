@@ -105,9 +105,9 @@ export const slopbotDepositTerms = (deposits: boolean): TermsPage => ({
         turned its share on and set a wallet, we pay it a fee for its review work
         from our own money. The fee is {percent}% of the deposit, which is{" "}
         {projectPart}, and we keep {slopPart}. We don&apos;t hold any of your
-        deposit for the project. We plan to pay projects each month, and those
-        payouts have not started yet. If the project&apos;s share is off or it set
-        no wallet, it gets nothing. The deposit page and Slopbot&apos;s comment
+        deposit for the project. We pay projects at the start of each month, for
+        the month before. If the project&apos;s share is off or it set no wallet,
+        it gets nothing. The deposit page and Slopbot&apos;s comment
         tell you which one applies before you pay.
       </p>
       <p>

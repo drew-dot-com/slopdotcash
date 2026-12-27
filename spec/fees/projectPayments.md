@@ -25,8 +25,10 @@ for one, by email.
 
 `PROJECT_PAYMENT_MODE` is `off`, `record` or `live`. An empty or unknown value
 is `off`. In `record` the Worker writes every payment it would make and signs
-nothing. In `live` it signs the recorded ones. Production is `record`. Moving to
-`live` is that one word, reviewed and released.
+nothing. In `live` it signs the recorded ones. Production is `live`. The switch is
+that one word, reviewed and released, and the sentence in the deposit terms that
+says projects are paid each month changes with it. A test refuses one without the
+other.
 
 Live signing also needs everything a fee send needs: a production Worker with a
 live converter, and the network's key, native limits and the owner's readiness
@@ -430,13 +432,18 @@ pure val linesValues = Set(List(), List(lineBase), List({ ...lineBase, rail: "ro
 
 The setup page lists a project's paid stablecoin payments: the amount, the
 network, the day it was sent and the transaction. A recorded payment is never
-shown, and neither is one that is on its way. Until the first payment to any
-project is paid, the page goes on saying that payouts have not started, so
-nothing has to be changed there when the switch moves.
+shown, and neither is one that is on its way.
+
+Whether the page says that payouts have started follows the switch, so it never
+disagrees with the terms. A release gives the site the fee converter's own reviewed
+switch, and nobody sets it a second time. On `live` they have started. On
+`record` or `off` they have not, unless a payment to any project was already
+paid: the page never takes that back.
 
 ```quint
 pure def paymentShown(phase: PaymentPhase): bool = phase == Paid
-pure def payoutsStarted(phases: List[PaymentPhase]): bool = phases.some(p => paymentShown(p))
+pure def payoutsStarted(live: bool, phases: List[PaymentPhase]): bool = live or phases.some(p => paymentShown(p))
 pure def lawNothingUnpaidIsShown(phase: PaymentPhase): bool = paymentShown(phase) implies (holdsDeposits(phase) and phase != Recorded and phase != Sent)
-pure def lawNothingPaidNothingStarted(phases: List[PaymentPhase]): bool = phases.every(p => p != Paid) implies not(payoutsStarted(phases))
+pure def lawNothingPaidNothingStarted(phases: List[PaymentPhase]): bool = phases.every(p => p != Paid) implies not(payoutsStarted(false, phases))
+pure def lawALiveSwitchHasStarted(phases: List[PaymentPhase]): bool = payoutsStarted(true, phases)
 ```

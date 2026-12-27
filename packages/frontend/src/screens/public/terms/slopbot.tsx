@@ -85,7 +85,7 @@ export const slopbot = (deposits: boolean): TermsPage => ({
       </ul>
       <p>
         The <a href={maintainerTerms.page}>maintainer terms</a> cover the limits,
-        the wait and when payouts start.
+        the wait and which payouts have started.
       </p>
 
       <h2>Set it up</h2>

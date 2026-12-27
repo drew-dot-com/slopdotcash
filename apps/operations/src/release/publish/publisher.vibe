@@ -1,4 +1,4 @@
-// spec/operations/termsDates.md, "A release stops while the date of any card or maintainer terms still lies ahead"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/settlement/directTransfers.md, "Story: Import each disclosed transaction once and never change it"
+// spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid"; spec/operations/termsDates.md, "A release stops while the date of any card or maintainer terms still lies ahead"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/settlement/directTransfers.md, "Story: Import each disclosed transaction once and never change it"
 import { ed25519KeyPair, sha256Hex } from "@repo/platform/crypto"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
 import type { FileRecord } from "../manifest/inventory.vibe"
@@ -226,7 +226,12 @@ effect function scannerPublicKey() {
   return btoa(String.fromCharCode(...pair.publicKey))
 }
 
-function siteVars(project: PagesProject, site: Reviewed, scannerKey: string, environment: Environment, attesters: PublishedAttesters) {
+export function projectPaymentMode(reviewed: ReadonlyArray<Reviewed>, environment: Environment) {
+  const found = configsFor(reviewed, "FeeConverter", environment)
+  return typeof found === "string" ? "off" : found[0]?.file.vars?.PROJECT_PAYMENT_MODE ?? "off"
+}
+
+function siteVars(project: PagesProject, site: Reviewed, scannerKey: string, environment: Environment, attesters: PublishedAttesters, projectPayments: string) {
   const remote = project.deployment_configs.production.env_vars ?? {}
   const existing = remote[scannerKeyName]
   if (existing !== undefined && (existing.type !== "plain_text" || existing.value !== scannerKey)) return "the Pages project holds other scanner public keys; rotation is not authorized"
@@ -241,7 +246,7 @@ function siteVars(project: PagesProject, site: Reviewed, scannerKey: string, env
     plain[name] = variable.value
   }
   const networks: Readonly<Record<string, string>> = environment === "Production" ? { PAYMENT_NETWORKS: JSON.stringify(attesters.networks) } : {}
-  const vars: Readonly<Record<string, string>> = { ...plain, ...site.file.vars ?? {}, ...networks, [scannerKeyName]: scannerKey }
+  const vars: Readonly<Record<string, string>> = { ...plain, ...site.file.vars ?? {}, ...networks, PROJECT_PAYMENT_MODE: projectPayments, [scannerKeyName]: scannerKey }
   return vars
 }
 
@@ -510,7 +515,7 @@ export function publisher(options: PublisherOptions) {
       const current = try Ref.get(published)
       const attesters = current.attesters
       if (attesters === undefined) throw refused("Attester publication is not verified")
-      const vars = siteVars(try pagesProject(ready.site, target), ready.site, ready.scannerKey, target.environment, attesters)
+      const vars = siteVars(try pagesProject(ready.site, target), ready.site, ready.scannerKey, target.environment, attesters, projectPaymentMode(ready.reviewed, target.environment))
       if (typeof vars === "string") throw refused(vars)
       const services = siteServices(ready.site, target.environment, current, attesters.bound)
       if (typeof services === "string") throw refused(services)

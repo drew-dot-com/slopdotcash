@@ -12,6 +12,7 @@ import { type ListRead, payerListedReason } from "../../gen/fees__cardDeposits.e
 import { PayeeList } from "@repo/ports/slopbot"
 import type { AskState, CardMode } from "../../gen/slopbot__cardGate.effect.vibe"
 import type { PullRef } from "../fee/store.vibe"
+import { CardGateMode } from "./mode.vibe"
 import { coinsOf, heldDeposit, offeredLedgers, publishedLedgers } from "./depositRead.vibe"
 
 type PullKey = Pick<PullRef, "repositoryId" | "number">
@@ -140,6 +141,8 @@ export effect function changeWallet(change: WalletChange) {
 }
 
 export effect function depositPayoutsStarted() {
+  const live = Option.getOrUndefined(try Effect.serviceOption(CardGateMode))?.paysProjects === true
+  if (live) return true
   return ((try first(Counted, sql`SELECT EXISTS (SELECT 1 FROM project_payments WHERE phase = 'paid') AS n`))?.n ?? 0) === 1
 }
 

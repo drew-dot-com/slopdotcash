@@ -36,13 +36,16 @@ admin to opt in again. Every acceptance is also written to
 `card_earning_acceptances`: the repository, its owner then, the version, the
 admin's account number and login, and the time. Nothing there is changed or
 deleted, so a new version, another admin or a new owner never hides an earlier
-acceptance.
+acceptance. `depositTermsVersion` is the date of the terms a contributor agrees to
+by paying a deposit; no opt-in depends on it.
 
 ```quint
 import cardGate as G from "../slopbot/cardGate"
 import charges as C from "./charges"
 type OptInAnswer = OptedIn | NotAdmin | AdminUnread | MaintainerTermsMoved
-pure val maintainerTermsVersion = "2026-12-27"
+// Placeholder: set both dates to the day stablecoin payouts go live.
+pure val maintainerTermsVersion = "2099-01-01"
+pure val depositTermsVersion = "2099-01-01"
 pure def optInAnswer(admin: G::Fact, currentTerms: bool): OptInAnswer =
   if (admin == G::FactUnknown) AdminUnread
   else if (admin == G::FactNo) NotAdmin

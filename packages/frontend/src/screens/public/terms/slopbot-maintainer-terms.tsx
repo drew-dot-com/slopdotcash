@@ -18,12 +18,15 @@ const barred = (
   </>
 );
 
-const tax = (
+const tax = (deposits: boolean) => (
   <>
     <h2>Tax details</h2>
     <p>
-      Before your first payout, we may ask for tax details. We can&apos;t pay
-      you until we have the ones we need. We don&apos;t give tax advice.
+      We don&apos;t need a tax form while your payments for the calendar year
+      stay below US$2,000{deposits ? ", counting bank transfers and stablecoins together" : null}.
+      The payment that would reach that amount waits until we have one.
+      We&apos;ll tell you which form it is and how to return it. Don&apos;t
+      email the filled-in form or any tax number. We don&apos;t give tax advice.
     </p>
   </>
 );
@@ -35,10 +38,10 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
     <p className="text-base">
       <strong>
         When a contributor pays for a rejected pull request, your project can
-        get part of it. Payouts have not started yet.
+        get part of it.{" "}
         {deposits
-          ? " That is so for cards and for stablecoin deposits."
-          : null}{" "}
+          ? "Slop Cash pays the part from stablecoin deposits each month. Payouts for cards have not started yet."
+          : "Payouts have not started yet."}{" "}
         Until they do, we record what each project gets.
       </strong>
     </p>
@@ -49,7 +52,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
       <p>
         {payer} provides the card service for Slopbot under license from Slop
         Cash. In these terms, {payer} is &quot;we&quot;. {payer} will make the
-        payouts once they start.
+        payouts for cards once they start.
       </p>
       <p>Slopbot stays free for you, with or without a share.</p>
 
@@ -125,9 +128,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       <h2>Payouts</h2>
       <p>
-        Payouts have not started yet, and we have no start date to give you. We
-        will update these terms before the first one. This is how we plan to run
-        them:
+        Payouts for cards have not started yet, and we have no start date to
+        give you. We will update these terms before the first one. This is how
+        we plan to run them:
       </p>
       <ul>
         <li>
@@ -167,7 +170,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       {barred}
 
-      {tax}
+      {tax(deposits)}
 
       <h2>What contributors see</h2>
       <p>
@@ -199,9 +202,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               its own money. It is not the contributor&apos;s money held for you.
             </li>
             <li>
-              Slop Cash plans to pay it each month to the wallet you set. Those
-              payouts have not started yet, and there is no start date. Until
-              then it is recorded, with no {waitDays}-day wait.
+              Slop Cash pays it at the start of each month, for the month
+              before, to the wallet you set. There is no {waitDays}-day wait.
             </li>
             <li>
               A few requests from 25 and 26 December 2026 name your
@@ -211,7 +213,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
             <li>
               Your share has to be on, and someone with admin access has to set
               the wallet on the <a href="/slopbot/setup">setup page</a>. Without
-              a wallet, a kept deposit goes to Slop Cash.
+              a wallet, new requests give your project nothing. Parts your
+              project already gets wait until one is set.
             </li>
             <li>
               New requests stop offering your project a part at about{" "}
@@ -225,8 +228,9 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
               USDC on Base and USDG on Robinhood Chain.
             </li>
             <li>
-              A new address applies to new requests. A request that already names
-              your old address keeps it.
+              A new address applies to every part not paid yet. Payments wait 7
+              days after a change. A request that already names your old address
+              keeps it.
             </li>
             <li>
               A deposit is kept at least {depositTerms.noticeDays} days after the

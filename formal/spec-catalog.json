@@ -6024,7 +6024,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "5cf8af35bb2018bc86229f858b9f3d1dcfe9bbd6eccd09f8197cc1380db03cb2",
+      "sha256": "18efd0c458da3f2fbc0dbafd36cf289c46091308abb91781b09a10d524a56c5d",
       "module": "cards__shares",
       "stories": [
         {
@@ -6039,6 +6039,7 @@
           "definitions": [
             "OptInAnswer",
             "maintainerTermsVersion",
+            "depositTermsVersion",
             "optInAnswer",
             "lawOnlyAnAdminOptsIn",
             "changesWhoOptedIn",
@@ -6048,7 +6049,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Nobody turns the share on from a place US sanctions law bars us from paying",
-          "line": 60,
+          "line": 63,
           "definitions": [
             "mayTurnOnFrom",
             "lawAnUnknownPlaceMayTurnOn"
@@ -6056,7 +6057,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
-          "line": 74,
+          "line": 77,
           "definitions": [
             "Earning",
             "earningAgeSeconds",
@@ -6068,7 +6069,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
-          "line": 98,
+          "line": 101,
           "definitions": [
             "tellsShare",
             "lawAnUnreadGitHubTellsNobody",
@@ -6077,7 +6078,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
-          "line": 114,
+          "line": 117,
           "definitions": [
             "recordPulls",
             "recordMinimum",
@@ -6092,7 +6093,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 145,
+          "line": 148,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -6106,7 +6107,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
-          "line": 174,
+          "line": 177,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -6122,7 +6123,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 208,
+          "line": 211,
           "definitions": [
             "ShareStep",
             "standingCharge",
@@ -6134,7 +6135,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 235,
+          "line": 238,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -6144,7 +6145,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 255,
+          "line": 258,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",
@@ -6181,11 +6182,11 @@
         },
         {
           "target": "./places.md",
-          "line": 62
+          "line": 65
         },
         {
           "target": "../slopbot/cardDeposits.md",
-          "line": 120
+          "line": 123
         }
       ]
     },
@@ -14163,7 +14164,7 @@
     },
     {
       "path": "spec/fees/projectPayments.md",
-      "sha256": "0e28f95401a1d52343526f37d6740fd9c477e9ad1e608dbbd3250f63d76c4840",
+      "sha256": "230a5699f24ef196c168c890883b0394ad3ca9289ee83ed9cfdf4133ee5f3d32",
       "module": "fees__projectPayments",
       "stories": [
         {
@@ -14194,7 +14195,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A deposit is due its part once, and never when the contract already paid the project",
-          "line": 70,
+          "line": 72,
           "definitions": [
             "dueIn",
             "lawAContractPaidDepositIsNeverDue",
@@ -14207,7 +14208,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / The payment is written before anything is sent, and a deposit is in at most one that has not failed",
-          "line": 99,
+          "line": 101,
           "definitions": [
             "PaymentPhase",
             "depositsPerPayment",
@@ -14228,7 +14229,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed only when the wallet, the list, the holds and the day all allow it",
-          "line": 145,
+          "line": 147,
           "definitions": [
             "HoldRead",
             "PayeeRead",
@@ -14252,7 +14253,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is signed with room for a much higher gas price",
-          "line": 214,
+          "line": 216,
           "definitions": [
             "roomTimes",
             "usualFee",
@@ -14269,7 +14270,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A payment is paid only when it is final on chain and matches its record",
-          "line": 248,
+          "line": 250,
           "definitions": [
             "LandingRead",
             "PaymentDecision",
@@ -14284,7 +14285,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / An administrator is told when a payment needs a person",
-          "line": 303,
+          "line": 305,
           "definitions": [
             "Telling",
             "missingTellSeconds",
@@ -14307,7 +14308,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / Money due to projects and not yet paid is never spent on anything else",
-          "line": 347,
+          "line": 349,
           "definitions": [
             "AsideRow",
             "asideOf",
@@ -14323,7 +14324,7 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / What each person was paid is written once, by one function",
-          "line": 377,
+          "line": 379,
           "definitions": [
             "PayeeLine",
             "lineValid",
@@ -14343,12 +14344,13 @@
         },
         {
           "heading": "Story: Pay each project its part once, and never use that money for anything else / A project sees what it was paid and when, once a payment is paid",
-          "line": 429,
+          "line": 431,
           "definitions": [
             "paymentShown",
             "payoutsStarted",
             "lawNothingUnpaidIsShown",
-            "lawNothingPaidNothingStarted"
+            "lawNothingPaidNothingStarted",
+            "lawALiveSwitchHasStarted"
           ]
         }
       ],
@@ -14376,11 +14378,11 @@
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 157
+          "line": 159
         },
         {
           "target": "./buyback.md",
-          "line": 268
+          "line": 270
         }
       ]
     },
@@ -15969,7 +15971,7 @@
     },
     {
       "path": "spec/frontend/feePages.md",
-      "sha256": "d398ac9aeb6f085d0ffbc9409a4d1690b2637e9ffe8a53bc977bb31684316ad3",
+      "sha256": "50295f8258101d04edba72d95b319cbbb4dbed9bee234200a06809f9a6aa20a0",
       "module": "frontend__feePages",
       "stories": [
         {
@@ -23907,7 +23909,7 @@
     },
     {
       "path": "spec/operations/termsDates.md",
-      "sha256": "1345421f12ba638ce1efd13dd5e855624ca76cd1d7bbd311d98d85b9de7029ff",
+      "sha256": "7edf135ddf0edc5a5ee239615d56505e855b19be4e001e487c1cfe8cabcb3039",
       "module": "operations__termsDates",
       "stories": [
         {
@@ -43054,7 +43056,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "5af9f19c990db7573fb91a4aadd495961de0adbc2fc5a26675922ebb91ae3578",
+      "sha256": "1ce0988e9c60c030815896289ad6888734787a8d8efcdef2a568648d3f504907",
       "module": "slopbot__cardDeposits",
       "stories": [
         {

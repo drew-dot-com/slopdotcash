@@ -4,7 +4,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { repoRoot } from "@repo/platform/testing/paths"
 import { type Reviewed, driftMessage, isolationIssue, readReviewed, secretDrift, termsIssue } from "../src/release/publish/config.vibe"
 import { configsFor, publicationOrder } from "../src/release/publish/order.vibe"
-import { siteServices } from "../src/release/publish/publisher.vibe"
+import { projectPaymentMode, siteServices } from "../src/release/publish/publisher.vibe"
 
 function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<string, Readonly<Record<string, string>>>>) {
   return reviewed.map((entry): Reviewed => ({ ...entry, file: { ...entry.file, vars: { ...entry.file.vars, ...vars[entry.file.name] } } }))
@@ -55,6 +55,13 @@ layer(NodeServices.layer)((it) => {
     assert.strictEqual(text.includes("We pay card shares each month."), cards.file.vars?.CARD_PAYOUT_MODE === "live")
   })
 
+  it.effect(`The deposit terms say projects are paid each month only when the reviewed switch is live (spec/fees/projectPayments.md, "The switch is off, record or live, and only live signs")`, () => effect {
+    const found = configsFor(try readReviewed(repoRoot), "FeeConverter", "Production")
+    const converter = try fromNullishOr(typeof found === "string" ? undefined : found[0])
+    const text = try (try FileSystem.FileSystem).readFileString((try Path.Path).join(repoRoot, "packages/frontend/src/screens/public/terms/slopbot-deposit-terms.tsx"))
+    assert.strictEqual(text.replaceAll(/\s+/gu, " ").includes("We pay projects at the start of each month"), converter.file.vars?.PROJECT_PAYMENT_MODE === "live")
+  })
+
   it.effect("A release whose Slopbot, card service and site differ on the card mode or the repositories stops before it publishes anything", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const issue = (slopbot: Readonly<Record<string, string>>, cards: Readonly<Record<string, string>>, site = slopbot) => isolationIssue(withVars(reviewed, { "slop-slopbot": slopbot, "slop-cards": cards, "eliza-computer": site }))
@@ -85,6 +92,13 @@ layer(NodeServices.layer)((it) => {
     const refusal = `terms are dated ${newest}, which is later than today, ${before}: set the date in spec/cards to the day of the release`
     assert.deepStrictEqual([termsIssue(newest), termsIssue(before)], [undefined, refusal])
     assert.deepStrictEqual([termsIssue("2027-01-05", ["2027-01-05", "2026-12-26"]), termsIssue("2027-01-05", ["2026-12-26", "2099-01-01"])], [undefined, "terms are dated 2099-01-01, which is later than today, 2027-01-05: set the date in spec/cards to the day of the release"])
+  })
+
+  it.effect(`The site learns the project payment switch from the fee converter's reviewed settings alone (spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const set = (mode: string) => projectPaymentMode(withVars(reviewed, { "slop-fee-converter": { PROJECT_PAYMENT_MODE: mode } }), "Production")
+    const named = reviewed.filter((entry) => entry.file.vars?.PROJECT_PAYMENT_MODE !== undefined).map((entry) => entry.app)
+    assert.deepStrictEqual([set("live"), set("record"), projectPaymentMode(reviewed, "Staging"), projectPaymentMode([], "Production"), [...new Set(named)]], ["live", "record", "off", "off", ["fees"]])
   })
 
   it.effect("The site reaches the card service only after a production release published it", () => effect {

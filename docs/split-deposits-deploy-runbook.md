@@ -5,7 +5,7 @@ card. `packages/contracts/evm/src/SplitDeposits.sol` holds it: a refund returns 
 of it, and a kept deposit pays 75% to the project's wallet and the rest to the fee
 wallet in one transaction. Since 26 December 2026 every new ask names the fee wallet
 as its kept-to address, so the whole deposit reaches the fee wallet and Slop
-plans to pay a sharing project its part. Payouts have not started. The repository owner signs every transaction here; no
+pays a sharing project its part each month. The repository owner signs every transaction here; no
 agent and no Slop service does. The contract is not upgradeable, and its review was
 AI-assisted, not an independent audit.
 

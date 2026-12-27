@@ -95,6 +95,17 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same({ before, held, unread, after: try onHold(maintainer) }, { before: false, held: [true, false], unread: false, after: false })
   }))
 
+  it.effect(`payouts for deposits have started as soon as the switch is live, before the first payment (spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid")`, () => inWorld(effect {
+    const world = try admin()
+    try publish()
+    const site = try siteWith("live")
+    const repo = try newRepo("switch-moved")
+    try withWallet(repo, second)
+    const recording = try payouts(site, repo)
+    world.paysProjects = true
+    try same([recording, try payouts(site, repo)], [[false, []], [true, []]])
+  }))
+
   it.effect(`a payment shows its amount, day and transaction once it is paid, never while it is recorded or on its way, and any project's first payment says that payouts have started (spec/fees/projectPayments.md, "A project sees what it was paid and when, once a payment is paid")`, () => inWorld(effect {
     try admin()
     try publish()

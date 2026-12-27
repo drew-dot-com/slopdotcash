@@ -167,16 +167,16 @@ most one way per ledger is listed. The approval is for that amount only.
 
 The record says whether the project gets a part (`shared`). When it does not,
 the kept-to address must be the fee wallet its contract names. When it does, a
-new ask names that fee wallet too, and Slop Cash plans to pay the project its
-part from its own money; the page says that payouts have not started. A deposit
+new ask names that fee wallet too, and Slop Cash pays the project its
+part from its own money, in the month after. A deposit
 on hold is shown as that, with the address to write to, and never why. An ask from before 26 December 2026 names the address the project
 set instead, and its contract makes the split: that one must not be the
 zero or burn address, a listed token or one of the deposit contracts
 (`reserved`). Either is one well-formed address, the same in every way. The page
 cannot know whose address a project set, so it calls it that, and shows
 it and both parts before the wallet is asked. For a new ask it says that Slop
-Cash keeps the deposit, what it pays the project, and that payouts to projects
-have not started, with no date.
+Cash keeps the deposit, what it pays the project, and that it does so in the
+month after.
 
 From a [blocked place](../cards/places.md) the record offers no way and says so
 (`blocked`). The page then says why, and that a maintainer can trust the account

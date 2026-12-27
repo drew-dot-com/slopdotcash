@@ -309,7 +309,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const typed = address.trim();
-    const said = typed.toLowerCase() === wallet?.toLowerCase() ? "This wallet was already set. If someone else had set it, waiting payments are in your name now and wait 7 days again." : "The wallet is saved. It applies to new requests only.";
+    const said = typed.toLowerCase() === wallet?.toLowerCase() ? "This wallet was already set. If someone else had set it, waiting payments are in your name now and wait 7 days again." : "The wallet is saved. Every part not paid yet goes there, after 7 days.";
     if (typed !== "") save(setWallet(actor, view.repository, typed), said, () => setAddress(""), "wallet");
   };
   return (
@@ -328,11 +328,11 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
           <li>{dollars(totalMinor)} in total</li>
         </ul>
         {wallet === null ? (
-          <p>No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.</p>
+          <p>No wallet is set, so new requests give your project nothing. Parts your project already gets wait until one is set.</p>
         ) : (
           <div className="flex flex-col items-start gap-3">
             <Address value={wallet} label="Project wallet" className="max-w-full" />
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. New requests give your project nothing.", undefined, "clearWallet")}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => save(setWallet(actor, view.repository, null), "The wallet is cleared. New requests give your project nothing. Parts not paid yet wait until one is set.", undefined, "clearWallet")}>
               Clear wallet
             </Button>
             {answer.notCleared ? <p role="alert" className="text-sm text-destructive">{answer.notCleared}</p> : null}
@@ -358,7 +358,7 @@ function ProjectWallet({ actor, view, busy, save, answer }: Shared & { readonly 
           {answer.notice ? <p role="status" className="font-medium">{answer.notice}</p> : null}
         </div>
         <p className="text-sm text-muted-foreground">
-          Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to new requests only.{" "}
+          Check the address twice. Money sent to a wrong one can&apos;t be brought back. A change applies to every part not paid yet, after 7 days.{" "}
           <a className={linkClass} href={maintainerTerms.page}>
             Read the maintainer terms
           </a>

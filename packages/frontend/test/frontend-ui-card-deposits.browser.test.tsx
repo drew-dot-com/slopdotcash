@@ -243,7 +243,7 @@ describe("Pay the card gate's deposit", () => {
   it("says Slop Cash keeps a shared deposit and pays later", async () => {
     const chain = fakeChain({ atomic: false });
     await open({ record: record(both(), { shared: true }) });
-    await says("If it's kept, Slop Cash keeps it and plans to pay the project US$3.75 of it from its own money. Payouts to projects have not started yet.");
+    await says("If it's kept, Slop Cash keeps it and pays the project US$3.75 of it from its own money, in the month after.");
     await userEvent.click(button("Pay from a wallet"));
     await expect.element(page.getByRole("heading", { name: "Pay from a wallet" })).toBeVisible();
     announce(crypto.randomUUID(), chain.provider);
@@ -278,7 +278,7 @@ describe("Pay the card gate's deposit", () => {
     ["held", { record: record([], { paid: paid() }) }, "The deposit is held until this pull request is decided.", false],
     ["due back", { record: record([], { paid: paid(), outcome: "refund_due" }) }, "The deposit is due back to the wallet that paid it.", false],
     ["sent back", { record: record([], { paid: paid("robinhood-split", { token: way(robinhood).token }), outcome: "refunded", resolveTransaction: hash }) }, "The deposit was sent back to the wallet that paid it.", false],
-    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash plans to pay the project US$3.75 of it. Payouts to projects have not started yet.", false],
+    ["kept with a share", { record: record([], { shared: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. Slop Cash pays the project US$3.75 of it, in the month after.", false],
     ["kept and split by the contract", { record: record([], { shared: true, paysProject: true, paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept. The contract pays the project US$3.75 of it and Slop Cash US$1.25.", false],
     ["on hold", { record: record([], { shared: true, onHold: true, paid: paid(), outcome: "kept_due" }) }, "This deposit is on hold. Email hello@slop.cash.", false],
     ["kept without one", { record: record([], { paid: paid(), outcome: "kept", resolveTransaction: hash }) }, "The deposit was kept: it was sent to Slop's fee wallet.", false],
@@ -371,18 +371,18 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and sends to the maintainer terms for when payouts start", async () => {
+  it("/slopbot offers both and sends to the maintainer terms for which payouts have started", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
     await says("Stablecoin deposits pay US$3.75 each, with a limit of their own.");
-    await says("The maintainer terms cover the limits, the wait and when payouts start.");
+    await says("The maintainer terms cover the limits, the wait and which payouts have started.");
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
-  it("the maintainer terms still say payouts have not started", async () => {
+  it("the maintainer terms say deposits are paid each month while payouts for cards have not started", async () => {
     await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
-    await says("Payouts have not started yet. That is so for cards and for stablecoin deposits.");
-    await says("Those payouts have not started yet, and there is no start date.");
+    await says("Slop Cash pays the part from stablecoin deposits each month. Payouts for cards have not started yet.");
+    await says("Slop Cash pays it at the start of each month, for the month before, to the wallet you set.");
   });
 
   it("the maintainer terms' section is Slop Cash's alone", async () => {
@@ -426,7 +426,7 @@ describe("Read about deposits only once they are open", () => {
       "Half of what Slop Cash keeps from deposits, after any project's part, goes to buying SLOP, and half of the SLOP bought is burned.",
       "Cuba, Iran, North Korea, Syria, or the Crimea, Sevastopol, Donetsk or Luhansk regions of Ukraine",
       "By paying, you confirm that none of this is you.",
-      "those payouts have not started yet",
+      "We pay projects at the start of each month, for the month before.",
       "Nothing about that is guaranteed",
       "You pay the network fee to send it.",
       "45 days",

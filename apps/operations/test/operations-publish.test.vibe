@@ -405,6 +405,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       const lost = api.calls.filter((call) => call.lost).map((call) => `${call.method} ${call.path}`)
       const pages = [...api.state.pagesDeployments[siteProject] ?? []]
       const paymentNetworks = api.state.pagesProjects[siteProject]?.production.PAYMENT_NETWORKS
+      const projectPayments = api.state.pagesProjects[siteProject]?.production.PROJECT_PAYMENT_MODE
       const listed = publishing.deployments(target, since) catch () => []
       const reconciled = listed.filter((entry) => entry.artifactSha256 === target.manifestSha256)
       const deploymentId = reconciled[0]?.deploymentId ?? "unlisted"
@@ -605,6 +606,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         solanaPinned,
         recovery,
         paymentNetworks,
+        projectPayments,
         lost,
         published: pages.map((entry) => ({ branch: entry.branch, commitHash: entry.commitHash, commitDirty: entry.commitDirty, worker: entry.worker !== undefined })),
         reconciled: reconciled.length,
@@ -671,6 +673,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
         services: [["BINDING_RECOVERY", "MONTHLY_RELEASE_BASE"], ["BINDING_RECOVERY", "MONTHLY_RELEASE_BASE", "PRIZE_SOLANA_IDENTITY_ATTESTER"]],
       },
       paymentNetworks: { type: "plain_text", value: "[\"base-mainnet\",\"solana-mainnet\"]" },
+      projectPayments: { type: "plain_text", value: "off" },
       lost: [`POST /accounts/${accountId}/pages/projects/${siteProject}/deployments`],
       published: [{ branch: "main", commitHash: sourceSha, commitDirty: false, worker: true }],
       reconciled: 1,

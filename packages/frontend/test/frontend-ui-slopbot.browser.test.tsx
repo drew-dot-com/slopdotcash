@@ -26,7 +26,7 @@ describe("Offer Slopbot to a maintainer", () => {
     await shown({ text: "New contributors put $5 behind their pull request. Merge it and it costs them nothing. Reject it and they pay the $5, and your project gets 75% after card fees." }).toMatchObject({ visible: true });
     await shown({ text: "Rowoon Inc. provides the card service under license from Slop Cash" }).toMatchObject({ visible: true });
     await shown({ text: "after card fees, up to $100 a month from cards. Stablecoin deposits pay US$3.75 each, with a limit of their own." }).toMatchObject({ visible: true });
-    await shown({ text: "cover the limits, the wait and when payouts start." }).toMatchObject({ visible: true });
+    await shown({ text: "cover the limits, the wait and which payouts have started." }).toMatchObject({ visible: true });
     expect(await site.read({ text: "early access" })).toMatchObject({ visible: false });
     await accessible();
     await picture("slopbot");
@@ -40,7 +40,7 @@ describe("Offer Slopbot to a maintainer", () => {
     await site.open("/slopbot");
     await site.click(named("link", "maintainer terms", { within: main, exact: true }));
     await at("/slopbot/maintainer-terms");
-    await shown({ text: "Payouts have not started yet." }).toMatchObject({ visible: true });
+    await shown({ text: "Payouts for cards have not started yet." }).toMatchObject({ visible: true });
     await site.open("/slopbot");
     await site.click(add);
     await at("/slopbot/setup");

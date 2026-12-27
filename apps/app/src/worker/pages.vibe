@@ -32,6 +32,7 @@ export interface PagesEnv extends BackendVars, SecurityEnv, RoleVars, HumanCheck
   readonly SLOP_CARDS?: Fetcher
   readonly CARD_MODE?: string
   readonly CARD_PILOT_REPOSITORIES?: string
+  readonly PROJECT_PAYMENT_MODE?: string
   readonly SOLANA_RECOVERY_RPC_URL?: string
   readonly SLOP_LOCAL_SOLANA_GENESIS?: string
 }
@@ -76,7 +77,7 @@ function bindings(env: PagesEnv) {
     githubReadToken(env.SLOP_GITHUB_READ_TOKEN),
     repositoryAccessReader(env.SLOPBOT),
     cardServiceVia(env.SLOP_CARDS),
-    cardGateMode(env.CARD_MODE, env.CARD_PILOT_REPOSITORIES),
+    cardGateMode(env.CARD_MODE, env.CARD_PILOT_REPOSITORIES, env.PROJECT_PAYMENT_MODE),
     historicalValueImport(env.SLOPBOT_VALUE_IMPORT),
     humanChecksSettings(env),
     disputeTriage(env.SLOPBOT),

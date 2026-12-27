@@ -4,6 +4,7 @@ import { type CardMode, repositoryServed } from "../../gen/slopbot__cardGate.eff
 export service CardGateMode {
   readonly mode: CardMode
   readonly repositories: ReadonlyArray<number> | undefined
+  readonly paysProjects: boolean
 }
 
 const modes: ReadonlyMap<string | undefined, CardMode> = new Map([["live", "CardLive"], ["paused", "CardPaused"], ["test", "CardTest"], ["record", "CardRecord"]])
@@ -17,8 +18,8 @@ function repositoriesOf(text: string) {
   return ids.every((id) => Number.isSafeInteger(id) && id > 0) ? ids : undefined
 }
 
-export function cardGateMode(value: string | undefined, repositories: string | undefined) {
-  return Layer.succeed(CardGateMode, { mode: cardModeOf(value), repositories: repositoriesOf(repositories ?? "") })
+export function cardGateMode(value: string | undefined, repositories: string | undefined, projectPayments?: string) {
+  return Layer.succeed(CardGateMode, { mode: cardModeOf(value), repositories: repositoriesOf(repositories ?? ""), paysProjects: projectPayments === "live" })
 }
 
 export effect function servesRepository(repositoryId: number, mode?: CardMode) {

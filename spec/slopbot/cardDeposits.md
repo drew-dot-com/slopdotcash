@@ -37,8 +37,8 @@ month's kept parts and those of deposits now paid come to less than $100. A
 kept deposit [on hold](../fees/cardDeposits.md) does not count.
 Otherwise the project gets nothing. This limit is
 apart from the one on card shares. The comment offers both choices, says what
-each costs and where a kept deposit goes, to Slop Cash, which plans to pay
-the project part of it once payouts start, or all of it to Slop Cash, and links
+each costs and where a kept deposit goes, to Slop Cash, which pays
+the project part of it, or all of it to Slop Cash, and links
 the deposit page. An ask that finds a saved card offers none, and neither does one
 closed over the limit. A pull request asked again after its card was lost is
 offered one. A row is never rewritten, and a pull request whose deposit was once

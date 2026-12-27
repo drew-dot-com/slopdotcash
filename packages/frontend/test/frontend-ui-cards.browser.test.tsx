@@ -358,17 +358,18 @@ describe("Read what a saved card can be charged", () => {
 
 describe("Read what a project gets", () => {
   // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"
-  it("states the split, the limits and that no payout has started, under the version an opt-in records", async () => {
+  it("states the split, the limits and that card payouts have not started, under the version an opt-in records", async () => {
     await site.open("/slopbot/maintainer-terms");
     await shown(named("heading", "Maintainer terms for Slopbot", { level: 1 })).toMatchObject({ visible: true });
     for (const text of [
       `Terms version ${maintainerTerms.version}`,
-      "Payouts have not started yet.",
+      "Payouts for cards have not started yet.",
       "Your project gets 75% of what is left of a US$5.00 charge after Stripe's fee.",
       "US$100 a month",
       "Each share waits 60 days",
       "US$25",
       "Two disputed charges in 90 days",
+      "We don't need a tax form while your payments for the calendar year stay below US$2,000, counting bank transfers and stablecoins together.",
       "the United States, Canada, the United Kingdom, the European Economic Area and Switzerland",
       "Rowoon Inc. will make the payouts",
       "We have no plan yet for other places.",
@@ -803,7 +804,7 @@ describe("Run the card gate on a repository", () => {
 
     await site.serve(readPath, 200, view(none));
     await site.open(setupPath);
-    await says("No wallet is set, so a kept deposit goes to Slop Cash and your project gets nothing.");
+    await says("No wallet is set, so new requests give your project nothing. Parts your project already gets wait until one is set.");
     await says("Slop Cash keeps it and plans to pay your project US$3.75 of it, each month, from its own money to this wallet. Payouts have not started yet.");
     await says("Copy it from your wallet, with its capital letters. This one address receives on both chains, so it must accept USDC on Base and USDG on Robinhood Chain.");
     for (const text of ["Deposit held, waiting for you", "Closed, deposit held, to be kept after", "Deposit sent back", "Deposit kept", "Waiting for a card"]) await shown({ text }).toMatchObject({ visible: true });
@@ -835,7 +836,7 @@ describe("Run the card gate on a repository", () => {
     await site.serve(walletPath, 200, view({ ...none, wallet, monthMinor: 375, totalMinor: 1125 }));
     await site.fill(field, ` ${wallet} `);
     await site.click(named("button", "Save wallet"));
-    await says("The wallet is saved. It applies to new requests only.");
+    await says("The wallet is saved. Every part not paid yet goes there, after 7 days.");
     await says(wallet);
     await says("$3.75 this month");
     await says("$11.25 in total");
@@ -849,7 +850,7 @@ describe("Run the card gate on a repository", () => {
 
     await site.serve(walletPath, 200, view({ ...none, monthMinor: 375, totalMinor: 1125 }));
     await site.click(named("button", "Clear wallet"));
-    await says("The wallet is cleared. New requests give your project nothing.");
+    await says("The wallet is cleared. New requests give your project nothing. Parts not paid yet wait until one is set.");
     expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT", "PUT"]);
 
     await site.serve(readPath, 200, view({ ...none, waiting: true }, "earns", true));
