@@ -5676,7 +5676,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "9cf2c47a056aaa47845a3df5abc7493bfed8253926fa061eb566669449a4d138",
+      "sha256": "5b98756c063a1868297a0d11a3fcee0f2c17d60e9ffe1ad379677fb4f0dc47b6",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5703,7 +5703,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
-          "line": 72,
+          "line": 78,
           "definitions": [
             "PayeeStep",
             "OpenStep",
@@ -5719,7 +5719,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The admin who named the payee is still one, or a current admin confirms the payee",
-          "line": 120,
+          "line": 126,
           "definitions": [
             "Check",
             "adminLookSeconds",
@@ -5732,7 +5732,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
-          "line": 145,
+          "line": 151,
           "definitions": [
             "PayeeState",
             "payeeSettleSeconds",
@@ -5748,7 +5748,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
-          "line": 180,
+          "line": 186,
           "definitions": [
             "PayoutFacts",
             "PayoutGate",
@@ -5759,7 +5759,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
-          "line": 220,
+          "line": 226,
           "definitions": [
             "taxFormKinds",
             "taxFormKnown",
@@ -5778,7 +5778,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
-          "line": 273,
+          "line": 279,
           "definitions": [
             "nameListSeconds",
             "wholeNameSeconds",
@@ -5795,7 +5795,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 331,
+          "line": 337,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5810,7 +5810,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
-          "line": 362,
+          "line": 368,
           "definitions": [
             "missingFunds",
             "readAsClear",
@@ -5823,7 +5823,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 388,
+          "line": 394,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5833,7 +5833,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
-          "line": 403,
+          "line": 409,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5850,7 +5850,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 453,
+          "line": 459,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5867,7 +5867,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
-          "line": 502,
+          "line": 508,
           "definitions": [
             "TotalLine",
             "totalLine",
@@ -5880,7 +5880,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 534,
+          "line": 540,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5892,7 +5892,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 568,
+          "line": 574,
           "definitions": [
             "everyCheck",
             "everyPayee",
@@ -5942,31 +5942,31 @@
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 38
+          "line": 44
         },
         {
           "target": "./places.md",
-          "line": 77
+          "line": 83
         },
         {
           "target": "../backend/taxForms.md",
-          "line": 186
+          "line": 192
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 191
+          "line": 197
         },
         {
           "target": "../backend/taxForms.md",
-          "line": 251
+          "line": 257
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 289
+          "line": 295
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 547
+          "line": 553
         }
       ]
     },
@@ -6024,7 +6024,7 @@
     },
     {
       "path": "spec/cards/shares.md",
-      "sha256": "18efd0c458da3f2fbc0dbafd36cf289c46091308abb91781b09a10d524a56c5d",
+      "sha256": "048a0b45222b6a182a2821f6e66852f4bd20d7aeb2aa0ef0744574b966c31b46",
       "module": "cards__shares",
       "stories": [
         {
@@ -6049,7 +6049,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Nobody turns the share on from a place US sanctions law bars us from paying",
-          "line": 63,
+          "line": 64,
           "definitions": [
             "mayTurnOnFrom",
             "lawAnUnknownPlaceMayTurnOn"
@@ -6057,7 +6057,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A repository earns at 183 days with merged work from three outside people",
-          "line": 77,
+          "line": 78,
           "definitions": [
             "Earning",
             "earningAgeSeconds",
@@ -6069,7 +6069,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The contributor is told of the share on the ask, only when the repository earns",
-          "line": 101,
+          "line": 102,
           "definitions": [
             "tellsShare",
             "lawAnUnreadGitHubTellsNobody",
@@ -6078,7 +6078,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A contributor sees how often the project merges, from five decided pull requests on",
-          "line": 117,
+          "line": 118,
           "definitions": [
             "recordPulls",
             "recordMinimum",
@@ -6093,7 +6093,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / The share is 75% of what is left after Stripe's fee, and stops at $100 a month",
-          "line": 148,
+          "line": 149,
           "definitions": [
             "shareBasisPoints",
             "monthlyShareCents",
@@ -6107,7 +6107,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A charge shares nothing when its price is old, nobody was told, the card is linked, disputes pause it, the month is full or nothing is left",
-          "line": 177,
+          "line": 178,
           "definitions": [
             "ShareAnswer",
             "pauseDisputes",
@@ -6123,7 +6123,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Shares are recorded in a step of their own, once, and never on a guessed fee",
-          "line": 211,
+          "line": 212,
           "definitions": [
             "ShareStep",
             "standingCharge",
@@ -6135,7 +6135,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / A share is cancelled when its charge goes back, is disputed or no longer stands",
-          "line": 238,
+          "line": 239,
           "definitions": [
             "ShareState",
             "afterCharge",
@@ -6145,7 +6145,7 @@
         },
         {
           "heading": "Story: Record a project's share of a rejection its contributor paid for / Samples cover each reason and edge",
-          "line": 258,
+          "line": 259,
           "definitions": [
             "ageSecondsValues",
             "peopleValues",
@@ -6182,11 +6182,11 @@
         },
         {
           "target": "./places.md",
-          "line": 65
+          "line": 66
         },
         {
           "target": "../slopbot/cardDeposits.md",
-          "line": 123
+          "line": 124
         }
       ]
     },
@@ -43465,7 +43465,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "119b7763924c15b86c01a626bf487c71a539ea118789b3ed9bb56c0b58d29ab6",
+      "sha256": "4ae85a988454c57f12e0c3d7b66873acebc41a3d23f03a53428e068e082c787d",
       "module": "slopbot__cardPages",
       "stories": [
         {

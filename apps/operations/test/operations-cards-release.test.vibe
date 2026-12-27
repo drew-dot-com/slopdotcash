@@ -11,7 +11,7 @@ function withVars(reviewed: ReadonlyArray<Reviewed>, vars: Readonly<Record<strin
 }
 
 layer(NodeServices.layer)((it) => {
-  it.effect("The card service ships private and in live mode for every repository, records payouts without sending any, and needs no Stripe secret to release and refuses any other", () => effect {
+  it.effect("The card service ships private and in live mode for every repository, sends payouts, and cannot be released without the three payout secrets or with any it does not list", () => effect {
     const reviewed = try readReviewed(repoRoot)
     const found = configsFor(reviewed, "CardService", "Production")
     const cards = try fromNullishOr(typeof found === "string" ? undefined : found[0])
@@ -20,7 +20,7 @@ layer(NodeServices.layer)((it) => {
     assert.deepStrictEqual({ name, mode: vars?.CARD_MODE, payouts: vars?.CARD_PAYOUT_MODE, pilot: vars?.CARD_PILOT_REPOSITORIES, crons: triggers?.crons, workersDev, previews, routes: "routes" in cards.raw, last: publicationOrder.at(-1), staging: configsFor(reviewed, "CardService", "Staging") }, {
       name: "slop-cards",
       mode: "live",
-      payouts: "record",
+      payouts: "live",
       pilot: undefined,
       crons: ["*/5 * * * *", "23 6 * * *"],
       workersDev: false,
@@ -29,23 +29,34 @@ layer(NodeServices.layer)((it) => {
       last: "CardService",
       staging: "CardService is not published in staging",
     })
-    assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], [undefined, undefined, undefined, "slop-cards holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
+    assert.deepStrictEqual([drift([]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"]), drift(["STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]), drift(["GITHUB_TOKEN"])], ["slop-cards lacks STRIPE_PAYOUTS_ACCOUNT, STRIPE_PAYOUTS_KEY, STRIPE_PAYOUTS_WEBHOOK_SECRET", "slop-cards lacks STRIPE_PAYOUTS_ACCOUNT, STRIPE_PAYOUTS_KEY, STRIPE_PAYOUTS_WEBHOOK_SECRET", undefined, "slop-cards lacks STRIPE_PAYOUTS_ACCOUNT, STRIPE_PAYOUTS_KEY, STRIPE_PAYOUTS_WEBHOOK_SECRET; holds secrets its reviewed configuration does not list: GITHUB_TOKEN"])
     const holders = reviewed.filter((entry) => JSON.stringify(entry.raw).includes("STRIPE_")).map((entry) => entry.file.name)
     assert.deepStrictEqual(holders, ["slop-cards"])
   })
 
-  it.effect(`A release with an unknown payout switch, or a live one whose secrets are not required or whose cards are not live, stops before it publishes anything (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
+  it.effect(`A release with an unknown payout switch, or a live one whose secrets are not required or whose cards are neither live nor paused, stops before it publishes anything (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
     const reviewed = try readReviewed(repoRoot)
     const secrets = ["STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
     const issue = (mode: string, expectedSecrets: ReadonlyArray<string>, vars: Readonly<Record<string, string>> = {}) =>
       isolationIssue(withVars(reviewed, { "slop-cards": { CARD_PAYOUT_MODE: mode, ...vars }, ...vars["CARD_MODE"] === undefined ? {} : { "slop-slopbot": vars, "eliza-computer": vars } }).map((entry) => entry.file.name === "slop-cards" ? { ...entry, file: { ...entry.file, expectedSecrets } } : entry))
-    assert.deepStrictEqual([issue("Live", secrets), issue("live", []), issue("live", secrets.slice(1)), issue("live", secrets, { CARD_MODE: "record" }), issue("live", secrets), issue("record", []), issue("off", [])], [
+    assert.deepStrictEqual([issue("Live", secrets), issue("live", []), issue("live", secrets.slice(1)), issue("live", secrets, { CARD_MODE: "record" }), issue("live", secrets, { CARD_MODE: "paused" }), issue("live", secrets), issue("record", []), issue("off", [])], [
       "CARD_PAYOUT_MODE must be one of off, record and live",
       `CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list ${secrets.join(", ")}`,
       "CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list STRIPE_PAYOUTS_KEY",
-      "CARD_PAYOUT_MODE is live, so CARD_MODE must be live too",
-      undefined, undefined, undefined,
+      "CARD_PAYOUT_MODE is live, so CARD_MODE must be live or paused",
+      undefined, undefined, undefined, undefined,
     ])
+  })
+
+  it.effect(`A missing payout secret never stops the release that turns bank payouts off or pauses the cards, and any other missing or unlisted secret still does (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
+    const reviewed = try readReviewed(repoRoot)
+    const secrets = ["STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
+    const missing = (vars: Readonly<Record<string, string>>, names: ReadonlyArray<string>) => withVars(reviewed, { "slop-cards": vars }).filter((entry) => entry.file.name === "slop-cards").map((entry) => secretDrift({ ...entry, file: { ...entry.file, expectedSecrets: [...secrets, "OTHER"] } }, names))
+    const none = { missing: [], unexpected: [] }
+    assert.deepStrictEqual([
+      ...missing({ CARD_PAYOUT_MODE: "live" }, ["OTHER", ...secrets.slice(1)]), ...missing({ CARD_PAYOUT_MODE: "record" }, ["OTHER"]), ...missing({ CARD_PAYOUT_MODE: "live", CARD_MODE: "paused" }, ["OTHER", ...secrets.slice(1)]),
+      ...missing({ CARD_PAYOUT_MODE: "record" }, secrets), ...missing({ CARD_PAYOUT_MODE: "record" }, ["OTHER", "STRAY"]),
+    ], [{ missing: secrets.slice(0, 1), unexpected: [] }, none, none, { missing: ["OTHER"], unexpected: [] }, { missing: [], unexpected: ["STRAY"] }])
   })
 
   it.effect(`The maintainer terms say card payouts have started only when the reviewed switch is live (spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing")`, () => effect {
@@ -69,7 +80,7 @@ layer(NodeServices.layer)((it) => {
     const disagreement = "CARD_MODE and CARD_PILOT_REPOSITORIES must be the same in Slopbot, the card service and the site, and CARD_MODE one of off, record, test, live and paused"
     assert.deepStrictEqual({
       shipped: isolationIssue(reviewed),
-      same: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "12,11" }),
+      same: issue(listed, { ...listed, CARD_PILOT_REPOSITORIES: "12,11", CARD_PAYOUT_MODE: "record" }),
       paused: issue({ CARD_MODE: "paused" }, { CARD_MODE: "paused" }),
       slopbotAhead: issue({ CARD_MODE: "live" }, { CARD_MODE: "off" }),
       serviceAhead: issue({ CARD_MODE: "off" }, { CARD_MODE: "live" }),

@@ -38,11 +38,10 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
     <p className="text-base">
       <strong>
         When a contributor pays for a rejected pull request, your project can
-        get part of it.{" "}
+        get part of it. We pay card shares each month.
         {deposits
-          ? "Slop Cash pays the part from stablecoin deposits each month. Payouts for cards have not started yet."
-          : "Payouts have not started yet."}{" "}
-        Until they do, we record what each project gets.
+          ? " Slop Cash pays the part from stablecoin deposits each month."
+          : null}
       </strong>
     </p>
   ),
@@ -51,8 +50,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
       <h2>Who provides this</h2>
       <p>
         {payer} provides the card service for Slopbot under license from Slop
-        Cash. In these terms, {payer} is &quot;we&quot;. {payer} will make the
-        payouts for cards once they start.
+        Cash. In these terms, {payer} is &quot;we&quot;. {payer} makes the
+        payouts for cards.
       </p>
       <p>Slopbot stays free for you, with or without a share.</p>
 
@@ -128,9 +127,7 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
 
       <h2>Payouts</h2>
       <p>
-        Payouts for cards have not started yet, and we have no start date to
-        give you. We will update these terms before the first one. This is how
-        we plan to run them:
+        This is how payouts for cards work:
       </p>
       <ul>
         <li>
@@ -147,8 +144,8 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
           project&apos;s later shares. We never ask you to send money back.
         </li>
         <li>
-          Changing who is paid pauses payouts for 7 days, and we tell the
-          repository admins we have on record.
+          Changing who is paid pauses payouts for 7 days. The setup page shows
+          the change.
         </li>
         <li>
           Two disputed charges in {pauseDays} days pause payouts as well as new
@@ -160,10 +157,10 @@ export const slopbotMaintainerTerms = (deposits: boolean): TermsPage => ({
         </li>
       </ul>
 
-      <h2>Where we plan to pay</h2>
+      <h2>Where we pay</h2>
       <p>
-        At first, we plan to pay people and companies in the United States,
-        Canada, the United Kingdom, the European Economic Area and Switzerland.
+        We pay people and companies in the United States, Canada, the United
+        Kingdom, the European Economic Area and Switzerland.
         We have no plan yet for other places. If you are somewhere else, your
         project&apos;s shares are kept in the same way.
       </p>

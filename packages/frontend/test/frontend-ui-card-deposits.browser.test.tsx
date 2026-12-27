@@ -371,17 +371,17 @@ describe("Read about deposits only once they are open", () => {
     await fits(`open-${name.replace("/", "-")}`);
   });
 
-  it("/slopbot offers both and sends to the maintainer terms for which payouts have started", async () => {
+  it("/slopbot offers both and sends to the maintainer terms for how payouts work", async () => {
     await render(<RecordTermsPage name="slopbot" deposits />);
     await says("save a card or pay a refundable US$5 deposit in USDC or USDG.");
     await says("Stablecoin deposits pay US$3.75 each, with a limit of their own.");
-    await says("The maintainer terms cover the limits, the wait and which payouts have started.");
+    await says("The maintainer terms cover the limits, the wait and how payouts work.");
     expect(words()).not.toMatch(/SLOP\b/u);
   });
 
-  it("the maintainer terms say deposits are paid each month while payouts for cards have not started", async () => {
+  it("the maintainer terms say both kinds are paid each month", async () => {
     await render(<RecordTermsPage name="slopbot/maintainer-terms" deposits />);
-    await says("Slop Cash pays the part from stablecoin deposits each month. Payouts for cards have not started yet.");
+    await says("We pay card shares each month. Slop Cash pays the part from stablecoin deposits each month.");
     await says("Slop Cash pays it at the start of each month, for the month before, to the wallet you set.");
   });
 

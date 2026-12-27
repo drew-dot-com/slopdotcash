@@ -43,8 +43,9 @@ by paying a deposit; no opt-in depends on it.
 import cardGate as G from "../slopbot/cardGate"
 import charges as C from "./charges"
 type OptInAnswer = OptedIn | NotAdmin | AdminUnread | MaintainerTermsMoved
-// Placeholder: set both dates to the day stablecoin payouts go live.
-pure val maintainerTermsVersion = "2099-01-01"
+// Placeholder: set this date to the day bank payouts go live.
+pure val maintainerTermsVersion = "2099-02-01"
+// Placeholder: set this date to the day stablecoin payouts go live.
 pure val depositTermsVersion = "2099-01-01"
 pure def optInAnswer(admin: G::Fact, currentTerms: bool): OptInAnswer =
   if (admin == G::FactUnknown) AdminUnread

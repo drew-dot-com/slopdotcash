@@ -303,12 +303,16 @@ function cardIssue(reviewed: ReadonlyArray<Reviewed>) {
 const payoutModes: ReadonlySet<string> = new Set(["off", "record", "live"])
 const payoutSecrets = ["STRIPE_PAYOUTS_KEY", "STRIPE_PAYOUTS_ACCOUNT", "STRIPE_PAYOUTS_WEBHOOK_SECRET"]
 
+function needsPayoutSecrets(cards: Reviewed) {
+  return cards.file.vars?.CARD_PAYOUT_MODE === "live" && cardVars(cards).mode !== "paused"
+}
+
 function payoutIssue(reviewed: ReadonlyArray<Reviewed>) {
   const cards = reviewed.find((entry) => entry.file.name === "slop-cards")
   const mode = cards?.file.vars?.CARD_PAYOUT_MODE ?? "off"
   if (!payoutModes.has(mode)) return "CARD_PAYOUT_MODE must be one of off, record and live"
   if (mode !== "live") return undefined
-  if (cardVars(cards).mode !== "live") return "CARD_PAYOUT_MODE is live, so CARD_MODE must be live too"
+  if (!["live", "paused"].includes(cardVars(cards).mode)) return "CARD_PAYOUT_MODE is live, so CARD_MODE must be live or paused"
   const required = new Set(cards?.file.expectedSecrets)
   const missing = payoutSecrets.filter((name) => !required.has(name))
   return missing.length === 0 ? undefined : `CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list ${missing.join(", ")}`
@@ -402,9 +406,10 @@ export function secretDrift(reviewed: Reviewed, listed: ReadonlyArray<string>, p
   const allowed = new Set([...expected, ...reviewed.file.optionalSecrets ?? [], ...provided])
   const present = new Set([...listed, ...provided])
   const duplicate = listed.find((name, index) => listed.indexOf(name) !== index)
+  const waived = new Set(reviewed.file.name === "slop-cards" && !needsPayoutSecrets(reviewed) ? payoutSecrets : [])
   const unpaired = pairedSecrets.flatMap((pair) => pair.filter((name) => present.has(name)).length === 1 ? pair.filter((name) => !present.has(name)) : [])
   return {
-    missing: [...expected.filter((name) => !present.has(name)), ...unpaired].sort(),
+    missing: [...expected.filter((name) => !present.has(name) && !waived.has(name)), ...unpaired].sort(),
     unexpected: [...duplicate === undefined ? [] : [duplicate], ...listed.filter((name) => !allowed.has(name))].sort(),
   }
 }

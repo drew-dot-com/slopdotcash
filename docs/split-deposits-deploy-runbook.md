@@ -164,7 +164,10 @@ that are part of publishing still run. It takes tens of minutes, and the switch 
 only once that release has published the service. A payment already sent is still followed.
 
 If a Stripe payout key leaked, revoke it at Stripe first. That stops it at once,
-without a release.
+without a release. The payout secrets may be missing from Cloudflare in a release that
+sets `CARD_PAYOUT_MODE` to `record` or pauses the cards, but leave the key in place while
+a payment is on its way: without it nobody can see how that one ended. A release that
+keeps bank payouts `live` still needs all three.
 
 `paused` for the cards offers nothing and keeps
 nothing, and deposits still go back. Do not use `off` once an address is published: it

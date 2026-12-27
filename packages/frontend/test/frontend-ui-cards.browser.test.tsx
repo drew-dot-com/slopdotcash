@@ -358,12 +358,12 @@ describe("Read what a saved card can be charged", () => {
 
 describe("Read what a project gets", () => {
   // spec/cards/shares.md, "Story: Record a project's share of a rejection its contributor paid for"
-  it("states the split, the limits and that card payouts have not started, under the version an opt-in records", async () => {
+  it("states the split, the limits and that shares are paid each month, under the version an opt-in records", async () => {
     await site.open("/slopbot/maintainer-terms");
     await shown(named("heading", "Maintainer terms for Slopbot", { level: 1 })).toMatchObject({ visible: true });
     for (const text of [
       `Terms version ${maintainerTerms.version}`,
-      "Payouts for cards have not started yet.",
+      "We pay card shares each month.",
       "Your project gets 75% of what is left of a US$5.00 charge after Stripe's fee.",
       "US$100 a month",
       "Each share waits 60 days",
@@ -371,14 +371,14 @@ describe("Read what a project gets", () => {
       "Two disputed charges in 90 days",
       "We don't need a tax form while your payments for the calendar year stay below US$2,000, counting bank transfers and stablecoins together.",
       "the United States, Canada, the United Kingdom, the European Economic Area and Switzerland",
-      "Rowoon Inc. will make the payouts",
+      "Rowoon Inc. makes the payouts for cards.",
       "We have no plan yet for other places.",
       "unless the contributor has disputed it",
       "If you waive the charge after rejecting a pull request, it still counts as not merged, unless you merge it later.",
       "Charges already made can still add their share.",
       "stay with the repository",
     ]) await shown({ text }).toMatchObject({ visible: true });
-    await shown(named("heading", "Where we plan to pay")).toMatchObject({ visible: true });
+    await shown(named("heading", "Where we pay")).toMatchObject({ visible: true });
     await accessible();
     await picture("maintainer-terms");
     await phone("maintainer-terms");

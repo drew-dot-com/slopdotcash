@@ -17,10 +17,10 @@ project from being paid twice is our own record, written before Stripe is asked.
 
 ### Payouts have their own switch, and recording sends nothing
 
-The switch is `off`, `record` or `live`. Production is on `record`: on the 1st
-the service writes what it would pay each project and what still stands in the
-way, and sends nothing. Moving to `live` is one line of settings, and the
-sentence in the maintainer terms that says whether payouts have started changes
+The switch is `off`, `record` or `live`. Production is on `live`. On
+`record` the service writes, on the 1st, what it would pay each project and what
+still stands in the way, and sends nothing. The switch is one line of settings,
+and the sentence in the maintainer terms that says whether payouts have started changes
 with it. A test refuses one without the other.
 
 A key works only for its own money, so a test key never pays live shares. In
@@ -32,7 +32,13 @@ paused, nothing new is sent and what was sent is still followed.
 
 `live` with something missing or wrong, and a switch set to a word that is none
 of the three, pay nobody, and an administrator is told once a day. The release
-refuses such a word, and a `live` whose three secrets are not all required.
+refuses such a word, a `live` whose three secrets are not all required, and a
+`live` while the cards are neither live nor paused. Pausing the cards stops all
+card charges and bank payouts in one step, and never needs a second change here.
+
+Stopping must always be possible. A release that sets the switch to `record`, or
+pauses the cards, goes out even when a payout secret is missing, for instance
+after a leaked key was deleted. A release that keeps sending needs all three.
 
 This switch is for bank payouts alone. Projects' parts of stablecoin deposits
 have a second one, [`PROJECT_PAYMENT_MODE`](../fees/projectPayments.md) in the
