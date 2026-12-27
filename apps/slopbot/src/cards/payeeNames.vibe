@@ -8,14 +8,14 @@ import { type CardPayeeNameBody, cardPayeeNameDecide, cardPayeeNames } from "../
 import { refused } from "../marketplace/routes.vibe"
 import { CardService } from "./service.vibe"
 
-const owners: ReadonlyArray<string> = TEAM_GITHUB_IDS
+export const owners: ReadonlyArray<string> = TEAM_GITHUB_IDS
 const refusals = {
   "name-changed": "This person's name changed. Reload the page.",
   "not-a-match": "This entry no longer matches the name. Reload the page.",
 } as const
 
-effect function administrator(actor: Actor) {
-  if (!(try (try Roles).has(actor.githubId, "administrator"))) throw refused(403, "forbidden", "Only an administrator can see payee names.")
+export effect function administrator(actor: Actor) {
+  if (!(try (try Roles).has(actor.githubId, "administrator"))) throw refused(403, "forbidden", "Only an administrator can see this.")
 }
 
 effect function waiting(client: CardServiceClient, actor: Actor) {

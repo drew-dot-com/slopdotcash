@@ -52,7 +52,7 @@ effect function paidPerson(world: World, repository = repo, name = "Jane Doe") {
   world.payouts.finish(account, { name })
   world.clock.advance(11 * minute)
   try world.run(chargeRun)
-  try world.cards.recordPayee({ record: "tax-form", githubId: payee, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" })
+  try world.cards.recordPayee({ record: "tax-form", githubId: payee, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, forName: name, recordedBy: admin })
   return account
 }
 
@@ -541,9 +541,10 @@ describe("payouts by bank transfer", () => {
     effect function form() {
       return (try world.cards.payouts({ repositoryId: repo, githubId: payee })).payee?.taxForm
     }
-    const base = { record: "tax-form" as const, githubId: payee, kind: "W-8BEN", signedOn: "2027-01-20", expiresOn: "2027-02-02", recordedBy: "drew" }
+    const base = { record: "tax-form" as const, githubId: payee, kind: "W-8BEN", signedOn: "2027-01-20", expiresOn: "2027-02-02", forName: "Jane Doe", recordedBy: admin }
     assert.strictEqual(try form(), "not-needed")
-    assert.deepStrictEqual([(try world.cards.recordPayee({ ...base, kind: "1099" })).status, (try world.cards.recordPayee({ ...base, githubId: 99 })).status, (try world.cards.recordPayee(base)).status], ["unknown-kind", "no-name", "recorded"])
+    assert.deepStrictEqual([(try world.cards.recordPayee({ ...base, kind: "1099" })).status, (try world.cards.recordPayee({ ...base, forName: "Jane Smith" })).status, (try world.cards.recordPayee(base)).status], ["unknown-kind", "other-name", "recorded"])
+    assert.deepStrictEqual((try world.all("SELECT for_name, recorded_by FROM card_tax_forms ORDER BY form_id DESC LIMIT 1")).map((row) => [row.for_name, row.recorded_by]), [["Jane Doe", String(admin)]])
     assert.strictEqual((try world.cards.recordPayee({ ...base, githubId: 99, forName: "Sam Roe" })).status, "recorded")
     assert.strictEqual(try form(), "not-needed")
     world.clock.advance(day)
@@ -590,7 +591,7 @@ describe("payouts by bank transfer", () => {
     noForm(world)
     paidBefore(world, nearLine)
     try month(world)
-    try world.cards.recordPayee({ record: "tax-form", githubId: payee, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" })
+    try world.cards.recordPayee({ record: "tax-form", githubId: payee, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, forName: "Jane Doe", recordedBy: admin })
     try to(world, "2027-02-02T06:23:00.000Z")
     try month(world)
     assert.strictEqual(sends(world).length, 1)

@@ -1,4 +1,4 @@
-// spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/settlement/directTransfers.md, "Story: Import each disclosed transaction once and never change it"
+// spec/operations/termsDates.md, "A release stops while the date of any card or maintainer terms still lies ahead"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/operations/release.md, "The static site publishes last and a lost response is reconciled from the provider"; spec/operations/release.md, "Served bytes are verified against the deployment's own source"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/settlement/directTransfers.md, "Story: Import each disclosed transaction once and never change it"
 import { ed25519KeyPair, sha256Hex } from "@repo/platform/crypto"
 import type { Environment, Service } from "../../../gen/operations__release.effect.vibe"
 import type { FileRecord } from "../manifest/inventory.vibe"
@@ -6,6 +6,7 @@ import { bundleSite, liveDataPath, pagesManifestName, verifyPagesManifest } from
 import { retiredScripts } from "../retired.ts"
 import { inheritedMessage } from "../rpc/rotate.vibe"
 import { inheritedSuffix, inspectVersion, workerState } from "../rpc/worker.vibe"
+import { isoNow } from "@repo/platform/clock"
 import { type FeeVersionRead, type FeeVersionsRead, type ListedSite, PublicationFailed, Publisher, type ServedSite, type Target } from "../run/publisher.vibe"
 import { identityApp, identityClientId, identityProbes, slopbotHealth, traceApiOrigin, traceBoundary, tracePatience, verifySchedules } from "../verify/probes.vibe"
 import { type Patience, productionRootBytes, propagation, providerProblems, type ServedDifference, servedDifferences } from "../verify/served.vibe"
@@ -13,7 +14,7 @@ import { slopbotOrigin } from "../../watch/checks.vibe"
 import { Cloudflare, cloudflare, pinnedWrangler } from "../wrangler/cloudflare.vibe"
 import { pagesSecretNames, tableNames } from "../wrangler/outputs.vibe"
 import { type Attester, attesterPlan, settlementProgram } from "./attesters.vibe"
-import { ConfigRefused, type Reviewed, databaseOf, driftMessage, isolationIssue, mappedScripts, pagesOf, readReviewed, reviewOnlyKeys, secretDrift, siteOrigins } from "./config.vibe"
+import { ConfigRefused, type Reviewed, databaseOf, driftMessage, isolationIssue, mappedScripts, pagesOf, readReviewed, reviewOnlyKeys, secretDrift, siteOrigins, termsIssue } from "./config.vibe"
 import { migrationLedger } from "./migrations.vibe"
 import { type Overrides, type Publication, type SecretValues, checkedSecrets, configsFor, feeSettingsOf, plainRelease, privateBoundary, publicationOrder, publishContainerWorker, publishWorker, releaseSecrets, servingTag, withSecretsFile } from "./order.vibe"
 import { checksModeOf, humanChecksFacts, humanChecksRefusal, humanChecksRpcUrl, readChecksChain } from "./humanChecks.vibe"
@@ -24,6 +25,7 @@ export interface PublisherOptions {
   readonly root: string
   readonly wrangler?: string
   readonly patience?: Patience
+  readonly terms?: ReadonlyArray<string>
 }
 
 type Store = NonNullable<ReturnType<typeof databaseOf>>
@@ -384,6 +386,8 @@ export function publisher(options: PublisherOptions) {
       const reviewed = try staged("configuration", readReviewed(root))
       const issue = isolationIssue(reviewed)
       if (issue !== undefined) throw new PublicationFailed({ stage: "isolation", message: issue })
+      const dated = termsIssue((try isoNow()).slice(0, 10), options.terms)
+      if (dated !== undefined) throw new PublicationFailed({ stage: "terms", message: dated })
       const site = pagesOf(reviewed, target.environment)
       if (typeof site === "string") throw new PublicationFailed({ stage: "isolation", message: site })
       const store = databaseOf(reviewed, target.environment)

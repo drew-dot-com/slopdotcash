@@ -3811,6 +3811,12 @@
           ]
         },
         {
+          "spec": "spec/operations/termsDates.md",
+          "rules": [
+            "Story: Release terms only once their date has come"
+          ]
+        },
+        {
           "spec": "spec/operations/identityApp.md",
           "rules": [
             "Story: Contributors can still find the unchanged Slop Identity App"

@@ -107,6 +107,13 @@ is not counted. Administrators get an email with the sum, at most one a day. A
 number older than three hours is left out, so a sender or an approver that
 stopped does not repeat it.
 
+An approver writes its number on every run, also when it is zero. A number older
+than three hours therefore means that the approver stopped or cannot start, and
+that no signed approval of a held account is withdrawn meanwhile. Administrators
+get an email that says how many approvers are silent. It is counted apart from
+the email about withdrawals: each of the two goes out at most once a day, and
+neither holds back the other.
+
 ```quint
 pure def tellsOfHolds(untold: int): bool = untold > 0
 pure def tellsOfStuck(withdrawalsStuck: int, toldToday: bool): bool = withdrawalsStuck > 0 and not(toldToday)
@@ -114,6 +121,10 @@ pure def lawAStuckWithdrawalIsToldOnceADay(withdrawalsStuck: int): bool = withdr
 pure val stuckCountSeconds = 10800
 pure def countsStuck(countAge: int): bool = countAge >= 0 and countAge <= stuckCountSeconds
 pure def lawAnOldCountIsLeftOut(countAge: int): bool = countAge > 10800 implies not(countsStuck(countAge))
+pure def approverSilent(countAge: int): bool = not(countsStuck(countAge))
+pure def tellsOfApprovers(silentApprovers: int, toldToday: bool): bool = silentApprovers > 0 and not(toldToday)
+pure def lawACountIsAddedOrItsApproverIsSilent(countAge: int): bool = countsStuck(countAge) iff not(approverSilent(countAge))
+pure def lawASilentApproverIsToldOnceADay(silentApprovers: int): bool = silentApprovers > 0 implies (tellsOfApprovers(silentApprovers, false) and not(tellsOfApprovers(silentApprovers, true)))
 pure val senderWarnSeconds = 10800
 pure def warnsOfSender(readBefore: bool, holdOpen: bool, readAge: int): bool =
   if (readBefore) readAge < 0 or readAge > senderWarnSeconds else holdOpen
@@ -277,6 +288,7 @@ pure val namesReadValues = Set(0, 10000, 39880)
 pure val untoldValues = Set(0, 1, 5)
 pure val withdrawalsStuckValues = Set(0, 1, 4)
 pure val countAgeValues = Set(-1, 0, 10800, 10801)
+pure val silentApproversValues = Set(0, 1, 3)
 pure val lastSizeValues = Set({ names: 0, aliases: 0, wallets: 0 }, { names: 19635, aliases: 20245, wallets: 1065 },
   { names: 12000, aliases: 20245, wallets: 1065 })
 pure val listFileValues = tuples(Set(true, false), Set(0, 1), Set(0, 1), lastSizeValues).map(((ended, strays, unreadWallets, held)) =>

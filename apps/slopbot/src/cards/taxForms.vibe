@@ -1,0 +1,83 @@
+// spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"; spec/slopbot/cardPages.md, "Every setup action needs write access now, and a waive counts before Slopbot has said so on GitHub"
+import type { CardServiceClient } from "@repo/cards/client"
+import { hasTaxForm } from "@repo/backend/payees/tax"
+import { isoNow } from "@repo/platform/clock"
+import { rows, sql } from "@repo/platform/d1"
+import { type Actor, handle } from "@repo/platform/http"
+import { listsCoinPayee, nameDigitsBelow, recordsTaxForm } from "../../gen/cards__payouts.effect.vibe"
+import { type CardCoinPerson, type CardTaxFormBody, cardTaxFormRecord, cardTaxForms } from "../client/cards.vibe"
+import { refused } from "../marketplace/routes.vibe"
+import { administrator, owners } from "./payeeNames.vibe"
+import { CardService } from "./service.vibe"
+
+schema CoinPersonRow {
+  readonly person: number
+  readonly login: string | null
+  readonly paid: number
+  readonly waiting: number
+}
+
+const microPerCent = 10_000
+const refusals = {
+  "other-name": { code: "name_changed", message: "This person has another name at Stripe. Nothing was recorded. Use the exact name shown on this page, if the form has it." },
+  "unknown-kind": { code: "kind_unknown", message: "That kind of form is not taken." },
+} as const
+
+function realDay(day: string) {
+  const at = Date.parse(`${day}T00:00:00Z`)
+  return /^20\d{2}-\d{2}-\d{2}$/u.test(day) && !Number.isNaN(at) && new Date(at).toISOString().startsWith(day)
+}
+
+effect function coinPeople(owner: boolean, byBank: ReadonlySet<number>) {
+  if (!listsCoinPayee(owner, false)) return []
+  const year = Number((try isoNow()).slice(0, 4))
+  const paid = try rows(CoinPersonRow, sql`SELECT p.person_id AS person,
+      coalesce((SELECT m.login FROM points_members m WHERE m.github_id = CAST(p.person_id AS TEXT)), (SELECT a.admin_login FROM card_earning_acceptances a WHERE a.admin_id = p.person_id ORDER BY a.accepted_at DESC LIMIT 1)) AS login,
+      coalesce((SELECT sum(l.amount_micro) FROM payee_payments l WHERE l.person_id = p.person_id AND l.paid_at >= ${`${year}-01-01`} AND l.paid_at < ${`${year + 1}-01-01`}), 0) AS paid,
+      sum(CASE WHEN p.phase IN ('recorded', 'sent') THEN p.amount ELSE 0 END) AS waiting
+    FROM project_payments p WHERE p.phase IN ('recorded', 'sent', 'paid') GROUP BY p.person_id ORDER BY p.person_id`)
+  const listed: Array<typeof CardCoinPerson.Type> = []
+  for (const { person, login, paid: received, waiting } of paid) {
+    if (!listsCoinPayee(owner, byBank.has(person))) continue
+    listed.push({ githubId: person, login, paidMinor: Math.floor(received / microPerCent), waitingMinor: Math.floor(waiting / microPerCent), form: try hasTaxForm(person) })
+  }
+  return listed
+}
+
+effect function people(client: CardServiceClient, actor: Actor) {
+  const { payees } = try client.payees()
+  const owner = owners.includes(actor.githubId)
+  return {
+    on: true,
+    mayRecord: owner,
+    coinPeople: try coinPeople(owner, new Set(payees.map(({ githubId }) => githubId))),
+    people: payees.map(({ githubId, login, repositories, name, taxForm }) => ({ githubId, login, repositories, name, form: taxForm === "on-file" })),
+  } as const
+}
+
+effect function view(actor: Actor) {
+  try administrator(actor)
+  const { client } = try CardService
+  return client === undefined ? { on: false } as const : try people(client, actor)
+}
+
+effect function record(actor: Actor, body: typeof CardTaxFormBody.Type) {
+  try administrator(actor)
+  const owner = owners.includes(actor.githubId)
+  if (!owner) throw refused(403, "owner_required", "Only an owner can record a tax form.")
+  const name = body.name.trim()
+  const digits = name.match(/\p{Nd}/gu)?.length ?? 0
+  if (digits >= nameDigitsBelow) throw refused(422, "name_is_a_number", "Write the name on the form, never a tax number.")
+  if (name === "" || !recordsTaxForm(true, owner, body.kind, digits)) throw refused(422, "name_required", "Write the name on the form.")
+  if (!realDay(body.signedOn) || body.expiresOn !== null && !realDay(body.expiresOn)) throw refused(422, "date_invalid", "Write each date as year, month and day.")
+  const { client } = try CardService
+  if (client === undefined) throw refused(503, "cards_not_on", "The card service is not on.")
+  const { status } = try client.recordPayee({ record: "tax-form", githubId: body.githubId, kind: body.kind, signedOn: body.signedOn, expiresOn: body.expiresOn, forName: name, recordedBy: Number(actor.githubId) })
+  if (status !== "recorded") throw refused(409, refusals[status].code, refusals[status].message)
+  return try people(client, actor)
+}
+
+export const taxFormRoutes = Layer.mergeAll(
+  handle(cardTaxForms, ({ actor }) => view(actor)),
+  handle(cardTaxFormRecord, ({ actor, body }) => record(actor, body)),
+)

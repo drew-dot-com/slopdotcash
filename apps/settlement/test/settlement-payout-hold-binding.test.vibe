@@ -189,6 +189,32 @@ layer(Layer.provideMerge(Started, webCrypto), { excludeTestServices: true, timeo
     try same({ failed: refused.failed, sent: chain.sent.length > 1 && shape(chain).some(([, kind]) => kind === "empty"), early, late, released: try counted() }, { failed: 1, sent: false, early: stuckAt(0), late: stuckAt(1), released: stuckAt(0) })
   })
 
+  it.effect('An approval of a held account whose earlier checks fail on every run is counted after an hour (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it")', () => effect {
+    const { run } = try signedThenHeld(351, 1_000_000)
+    try written("DELETE FROM payment_obligations")
+    const broken = try run()
+    const early = try counted()
+    try run(hourAnd)
+    const late = try counted()
+    try written(releaseHolds)
+    try run(hourAnd)
+    try same({ failed: broken.failed, early, late, released: try counted() }, { failed: 1, early: stuckAt(0), late: stuckAt(1), released: stuckAt(0) })
+  })
+
+  it.effect('A run that cannot read the hold does not restart the hour of an approval that waits to be withdrawn (spec/settlement/payoutHoldGate.md, "An approval already signed for a held account is withdrawn, and nobody else waits for it")', () => effect {
+    const { run } = try signedThenHeld(361, 4_600_000_000)
+    try run()
+    try written("ALTER TABLE payout_holds RENAME TO payout_holds_away")
+    try run()
+    const unread = try counted()
+    try written("ALTER TABLE payout_holds_away RENAME TO payout_holds")
+    try run(hourAnd)
+    const late = try counted()
+    try written(releaseHolds)
+    try run()
+    try same({ unread, late, released: try counted() }, { unread: stuckAt(0), late: stuckAt(1), released: stuckAt(0) })
+  })
+
   it.effect('A mined withdrawal that waits to be final is not counted as stuck (spec/settlement/payoutHoldGate.md, "A payment already signed for a held account is withdrawn, and nobody else waits for it")', () => effect {
     const { chain, run } = try signedThenHeld(331, 1_000_000)
     try run()

@@ -15,6 +15,7 @@ queues, separated local and production environments, and source-bound releases.
 - [RPC rotation release runs](./rpcRotationRun.md)
 - [Robinhood RPC rotation of the fee Worker](./robinhoodRpcRotation.md)
 - [Slop Identity App check after publication](./identityApp.md)
+- [Terms dates before a release](./termsDates.md)
 - [Slopbot runtime metadata readback](./slopbotRuntime.md)
 - [Slopbot App quota witness](./slopbotQuotaWitness.md)
 - [Publication lock per environment](./publicationLock.md)

@@ -59,8 +59,8 @@ pure val amountMicroValues = Set(0, 3750000, 30000000)
 
 One email a day at most covers both rails. It says how many people wait for a
 form over bank transfers and stablecoins together, whichever of the two sends
-it, and names no person. The operator's
-list of payees and the reason stored with a stablecoin payment say whose form is
+it, and names no person. The Administration page
+and the reason stored with a stablecoin payment say whose form is
 missing. A count that fails or an email that could not be delivered is logged,
 stops no payment, and is tried again on the next run.
 

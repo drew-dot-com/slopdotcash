@@ -80,5 +80,5 @@ export effect function tellTaxFormOnce<E, R>(tax: TaxRead, tell: (day: string, p
     try database.run(sql`DELETE FROM payee_tax_alerts WHERE day = ${day}`)
     try Effect.logError("payee_tax_alert_not_delivered", { day })
   }
-  telling catch effect () => { try Effect.logError("payee_tax_alert_failed", { day }) }
+  telling catch effect (error) => { try Effect.logError("payee_tax_alert_failed", { day, kind: error._tag }) }
 }

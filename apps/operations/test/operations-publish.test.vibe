@@ -346,12 +346,16 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     const config = ConfigProvider.layer(ConfigProvider.fromUnknown(releaseEnv))
     const target = { environment: "Production", sourceSha, bundle, manifestSha256: try sha256Hex(pagesManifest) } satisfies Target
 
+    const terms = ["2099-01-01"]
     const journey = effect {
       const publishing = try Publisher
       const isolationCalls = api.calls.length
       const isolation = try settled(publishing.prepare(target))
       const isolationAsked = api.calls.length - isolationCalls
       try written(files.join(root, "apps/operations/wrangler/notify.staging.jsonc"), `${JSON.stringify(notifyConfig("slop-notify-staging", "staging", stagingDatabase), null, 2)}\n`)
+      const beforeDated = api.calls.length
+      const dated = { answer: try settled(publishing.prepare(target)), asked: api.calls.length - beforeDated }
+      terms.splice(0, 1, "2020-01-01")
       const unsigned = try settled(publishing.prepare(target))
       for (const name of attesterSecrets) try secret(served, "PUT", name, attesterName)
       const prepared = try settled(publishing.prepare(target))
@@ -582,6 +586,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       return {
         isolation,
         isolationAsked,
+        dated,
         unmappedScript,
         unsigned,
         prepared,
@@ -614,7 +619,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
       }
     }
     const cwd = files.resolve()
-    const services = Layer.provideMerge(Layer.mergeAll(publisher({ root: files.relative(cwd, root), wrangler: files.relative(cwd, pinnedWrangler(repoRoot)), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
+    const services = Layer.provideMerge(Layer.mergeAll(publisher({ root: files.relative(cwd, root), terms, wrangler: files.relative(cwd, pinnedWrangler(repoRoot)), patience: { rounds: 1, delaySeconds: 0 } }), cloudflare({ root: feeRoot, wrangler: pinnedWrangler(repoRoot) })), config)
     const observed = try routed(Effect.provide(journey, services), asFetch(outbound))
     const migrations = (try fs.readDirectory(migrationsDir)).length
     const hostedRoot = hosted.get("index.html") ?? new Uint8Array()
@@ -624,6 +629,7 @@ layer(Layer.mergeAll(NodeServices.layer, webCrypto, FetchHttpClient.layer), { ex
     try Effect.try(() => assert.deepStrictEqual(observed, {
       isolation: "isolation: apps/operations/wrangler/notify.staging.jsonc and apps/operations/wrangler/notify.production.jsonc both name d1:1b453124-2709-45af-8389-151a8105c461: staging and production must never share a resource",
       isolationAsked: 0,
+      dated: { answer: `terms: terms are dated 2099-01-01, which is later than today, ${new Date().toISOString().slice(0, 10)}: set the date in spec/cards to the day of the release`, asked: 0 },
       unmappedScript: "scripts: the account holds Worker scripts that no reviewed configuration or decommission entry maps: slop-stray",
       unsigned: `attesters: ${attesterName} lacks PAYMENT_RPC_URLS, SIGNER_PRIVATE_KEY`,
       prepared: "ok",

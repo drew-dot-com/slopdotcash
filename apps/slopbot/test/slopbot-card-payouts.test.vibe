@@ -1,7 +1,7 @@
 // spec/cards/payouts.md, "An admin picks who is paid, and only that person gives bank details"; spec/cards/payouts.md, "The setup page names the payee, and says what waits, what is on its way and what was paid"
 import { layer } from "@effect/vitest"
 import { maintainerTermsVersion } from "../gen/cards__shares.effect.vibe"
-import { CARD_PAYEE_NAMES_PATH, CARD_PAYEES_PATH, type CardPayeeNamesView, type CardPayoutsView } from "../src/client/cards.vibe"
+import { CARD_PAYEE_NAMES_PATH, CARD_PAYEES_PATH, CARD_TAX_FORMS_PATH, type CardPayeeNamesView, type CardPayoutsView, type CardTaxFormsView } from "../src/client/cards.vibe"
 import { type Site, maintainer, nameOwner, nameReader, operatorToken, payoutSecret, siteWith } from "./support/cardPageSite.vibe"
 import { lookAtPayeeAdmins } from "../src/cards/payeeAdmins.vibe"
 import { operatorRequest, siteRequest } from "./support/cardSite.ts"
@@ -161,7 +161,7 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try same(try waits(`${hana}:hana`), "check")
   }))
 
-  it.effect(`An operator with the key lists payees and records a tax form, and nobody else can see the route (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")`, () => inWorld(effect {
+  it.effect(`An operator with the key lists payees and records nothing, and nobody else can see the route (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")`, () => inWorld(effect {
     try admin()
     const site = try siteWith("live", true, live)
     const repo = try newRepo("lists-payees")
@@ -170,17 +170,67 @@ layer(cardWorld, { excludeTestServices: true, timeout: "180 seconds" })((it) => 
     try name(site, repo, "payton")
     try write("DELETE FROM card_payee_accounts")
     try same((try open(site, repo, `${id}:payton`)).status, 200)
-    const send = (body: unknown, token?: string, method = "POST") => site.sent(operatorRequest(CARD_PAYEES_PATH, body, token, method))
-    const form = { record: "tax-form", githubId: id, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" }
-    try same([(try send(form)).status, (try send(form, "wrong")).status, (try send(undefined, operatorToken, "PUT")).status, (try send({ record: "tax-form" }, operatorToken)).status, (try send({ record: "name", githubId: id, entryId: "whole-name", decision: "another-person", recordedBy: "drew" }, operatorToken)).status], [404, 404, 405, 400, 400])
-    try same(try send(form, operatorToken), { status: 409, body: { status: "no-name" } })
+    const send = (body: unknown, token?: string, method = "GET") => site.sent(operatorRequest(CARD_PAYEES_PATH, body, token, method))
+    const form = { record: "tax-form", githubId: id, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, forName: "Payton Payee", recordedBy: 583231 }
+    const forms = effect { return (try read("SELECT count(*) AS n FROM card_tax_forms"))[0]?.n }
+    const before = try forms
+    try same([(try send(undefined)).status, (try send(undefined, "wrong")).status, (try send(form, undefined, "POST")).status, (try send(form, operatorToken, "POST")).status, (try send(form, operatorToken, "PUT")).status, try forms], [404, 404, 404, 405, 405, before])
     site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Payton Payee" })
     try wait(11 * minute)
     try site.charge()
-    try same(try send(form, operatorToken), { status: 200, body: { status: "recorded" } })
-    const listed = try send(undefined, operatorToken, "GET")
+    const listed = try send(undefined, operatorToken)
     const mine = (listed.body.payees as ReadonlyArray<{ readonly githubId: number }>).find((payee) => payee.githubId === id)
-    try same([listed.status, mine], [200, { githubId: id, login: "payton", repositories: [repo.path], details: "ready", name: "Payton Payee", country: "US", entity: "person", taxForm: "on-file", possibleMatches: [] }])
+    try same([listed.status, mine], [200, { githubId: id, login: "payton", repositories: [repo.path], details: "ready", name: "Payton Payee", country: "US", entity: "person", taxForm: "none", possibleMatches: [] }])
+  }))
+
+  it.effect(`Only an owner who is signed in records a tax form, under their own account, for the name at Stripe, and never a number (spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires")`, () => inWorld(effect {
+    try admin()
+    const site = try siteWith("live", true, live)
+    const repo = try newRepo("records-a-form")
+    const id = try newUser("faye")
+    try earning(repo)
+    try name(site, repo, "faye")
+    try write("DELETE FROM card_payee_accounts")
+    try open(site, repo, `${id}:faye`)
+    site.payouts.finish(site.payouts.accounts.at(-1)?.id ?? "", { name: "Faye Form" })
+    try wait(11 * minute)
+    try site.charge()
+    const asked = (member: string | undefined, body?: object) => site.sent(siteRequest(CARD_TAX_FORMS_PATH, { ...(body === undefined ? {} : { method: "POST", body }), ...(member === undefined ? {} : { member }) }))
+    const mine = (view: Record<string, unknown>) => (view as unknown as typeof CardTaxFormsView.Type).people.filter((person) => person.githubId === id)
+    const form = { githubId: id, name: "Faye Form", kind: "W-9", signedOn: "2027-01-10", expiresOn: null }
+    const refused = [
+      try asked(undefined), try asked(`${id}:faye`), try asked(`${id}:faye`, form), try asked(nameReader, form),
+      try asked(nameOwner, { ...form, name: "123-45-6789" }), try asked(nameOwner, { ...form, name: "Faye Other" }), try asked(nameOwner, { ...form, kind: "1099" }), try asked(nameOwner, { ...form, signedOn: "2027-02-31" }),
+    ]
+    const coinId = 987_001
+    const written = (person: number, id: number, repositoryId: number, phase: string) => write(`INSERT INTO project_payments (id, repository_id, network, month, part, token, fee_wallet, wallet, person_id, amount, phase, recorded_at)
+      VALUES (${id}, ${repositoryId}, 'base-mainnet', '2026-12', 1, '0x${"a".repeat(40)}', '0x${"b".repeat(40)}', '0x${"c".repeat(40)}', ${person}, 7500000, '${phase}', 'x')`)
+    try written(coinId, 987_101, 987_101, "recorded")
+    try written(id, 987_102, 987_102, "recorded")
+    const yearNow = new Date((try CardWorld).world.clock.now()).toISOString().slice(0, 4)
+    for (const [payment, year] of [["this-year", yearNow], ["last-year", String(Number(yearNow) - 1)]]) try write(`INSERT INTO payee_payments (rail, payment, person_id, repository_id, amount_micro, paid_at) VALUES ('base', '${payment}', ${coinId}, 1, 3750000, '${year}-01-02T00:00:00.000Z')`)
+    try write(`INSERT INTO card_earning_acceptances (repository_id, owner_id, terms_version, admin_id, admin_login, accepted_at) VALUES (987101, 1, 'x', ${coinId}, 'coiny', 'x')`)
+    const coins = (view: Record<string, unknown>) => (view as unknown as typeof CardTaxFormsView.Type).coinPeople.filter((person) => [id, coinId].includes(person.githubId))
+    const reader = (try asked(nameReader)).body
+    const coinsBefore = [coins(reader), coins((try asked(nameOwner)).body)]
+    const before = (try read(`SELECT 1 AS one FROM card_tax_forms WHERE github_id = ${id}`)).length
+    const recorded = try asked(nameOwner, form)
+    const coinsOnly = try asked(nameOwner, { ...form, githubId: 987_001, name: "Only Coins" })
+    const person = { githubId: id, login: "faye", repositories: [repo.path], name: "Faye Form" }
+    try same({
+      refused: refused.map(({ status, body }) => [status, body.error]), coinsBefore, coinsAfter: coins(coinsOnly.body), reader: [reader.mayRecord, mine(reader)], before,
+      recorded: [recorded.status, recorded.body.mayRecord, mine(recorded.body)], coinsOnly: coinsOnly.status,
+      kept: try read(`SELECT kind, for_name, signed_on, expires_on, recorded_by FROM card_tax_forms WHERE github_id IN (${id}, 987001) ORDER BY form_id`),
+      off: (try (try siteWith("missing")).sent(siteRequest(CARD_TAX_FORMS_PATH, { member: nameOwner }))).body,
+    }, {
+      refused: [[401, "unauthorized"], [403, "forbidden"], [403, "forbidden"], [403, "owner_required"], [422, "name_is_a_number"], [409, "name_changed"], [400, "invalid_request"], [422, "date_invalid"]],
+      coinsBefore: [[], [{ githubId: 987_001, login: "coiny", paidMinor: 375, waitingMinor: 750, form: false }]],
+      coinsAfter: [{ githubId: 987_001, login: "coiny", paidMinor: 375, waitingMinor: 750, form: true }],
+      reader: [false, [{ ...person, form: false }]], before: 0,
+      recorded: [200, true, [{ ...person, form: true }]], coinsOnly: 200,
+      kept: [{ kind: "W-9", for_name: "Faye Form", signed_on: "2027-01-10", expires_on: null, recorded_by: nameOwner.split(":")[0] }, { kind: "W-9", for_name: "Only Coins", signed_on: "2027-01-10", expires_on: null, recorded_by: nameOwner.split(":")[0] }],
+      off: { on: false },
+    })
   }))
 
   it.effect(`Only an owner who is signed in clears a name, with a reason and under their own account, and the operator key cannot (spec/cards/payouts.md, "A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator")`, () => inWorld(effect {

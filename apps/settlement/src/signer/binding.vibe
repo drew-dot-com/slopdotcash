@@ -13,9 +13,9 @@ import { awardFeeAccepted } from "../vault/policy.vibe"
 import { type Step, advance, attemptOf, authorityOf, fresh, loadBinding, withAttempt, withAuthority } from "../journal/bindings.vibe"
 import { type Entries, type Scope, within } from "../journal/journal.vibe"
 import { type PaymentTables, ordinaryTables } from "../journal/scopes.vibe"
-import { onPayoutHold, payoutWalletAdmitted, payoutWalletRefused } from "./payoutHold.vibe"
+import { onPayoutHold, payoutWalletAdmitted, payoutWalletFacts, payoutWalletRefused } from "./payoutHold.vibe"
 import { STORED_BINDING, adoptedBinding, addPending, automaticProof, bindingArguments, cancellationKey, checkedKey, consentCandidate, consentIdentity, pendingKeys, removePending, reserveConsent, retainedConsent, revertedKey, textDigest, unusedConsent } from "./stored.vibe"
-import { type ObsoleteIntent, cancelObsoleteStoredBinding, stuckApprovals } from "./cancellation.vibe"
+import { type ObsoleteIntent, cancelObsoleteStoredBinding, refreshWithdrawal, stuckApprovals, watchHeldApproval } from "./cancellation.vibe"
 import { type Attempt, AttemptHeld, AttesterConfig, type Deployment, NotActivated, type PinnedDeployment, PrizeFrozen, attesterAccount, authorityInForce, broadcast, onChain, preflight, prepareSend, readAttempt, reviewedDeployment, servedNetwork, signNext, signedWithin, signerMarker } from "./evm.vibe"
 
 export { type PaymentTables, ordinaryTables }
@@ -395,8 +395,10 @@ function settlement(settled: boolean, transactionId?: string): Settlement {
 export effect function reconcileStoredBinding(scope: Scope, tables: PaymentTables, key: string) {
   const attempt = try within(scope, (entries) => readAttempt(entries, key))
   if (attempt === undefined || attempt === null) return settlement(true)
+  try watchHeldApproval(scope, attempt, payoutWalletFacts)
   const reviewed = try reviewedDeployment(attempt.network, attempt.vault, "BindDestination")
   return try onChain(reviewed, effect {
+    try refreshWithdrawal(scope, reviewed, attempt)
     const deployment = preflight(reviewed) catch effect (error) => match (error) {
       when PrizeFrozen: undefined;
       default: throw error;

@@ -7,6 +7,7 @@ import { useRun } from "../setup/proposal/run.ts";
 import { acceptList, adminReadMessages, payoutHoldsRead, placeHold, releaseHold } from "./actions.vibe";
 import { PayeeNames } from "./PayeeNames.tsx";
 import { Fact, Facts, LoadFailure } from "./parts.tsx";
+import { TaxForms } from "./TaxForms.tsx";
 import { reasonLength, useChange } from "./useChange.ts";
 
 export type PayoutHoldsProps = {
@@ -160,6 +161,7 @@ export function PayoutHolds(props: PayoutHoldsProps) {
         <Skeleton shape="table" count={3} label="Loading payout holds" />
       )}
       <PayeeNames {...props} />
+      <TaxForms {...props} />
     </section>
   );
 }

@@ -34,6 +34,11 @@ paused, nothing new is sent and what was sent is still followed.
 of the three, pay nobody, and an administrator is told once a day. The release
 refuses such a word, and a `live` whose three secrets are not all required.
 
+This switch is for bank payouts alone. Projects' parts of stablecoin deposits
+have a second one, [`PROJECT_PAYMENT_MODE`](../fees/projectPayments.md) in the
+fee converter, which reads neither this switch nor the card mode. Pausing the
+cards does not stop those payments.
+
 ```quint
 import charges as C from "./charges"
 type PayoutMode = PayoutsOff | PayoutsRecord | PayoutsLive | PayoutsUnknown
@@ -214,14 +219,25 @@ pure def lawAnUnreadCheckNeverPays(facts: PayoutFacts): bool =
 
 ### A tax form counts once an administrator recorded it, under the same name and before it expires
 
-We never receive or keep the form or a tax number in our systems. An
-administrator records only that a payee's form is on file: which kind, the date
-it was signed, the date it expires if it does, and who recorded it. The service
-adds the name the payee has at Stripe at that moment. The newest record counts.
-If the name changes, the form is not for that name any more. No record, a date in
-the future or an expired form is no form. A person who is paid only in
-stablecoins has no name at Stripe; then the administrator gives the name on the
-form.
+We never receive or keep the form or a tax number in our systems. An owner who
+is an administrator now records, signed in on the Administration page, only that
+a person's form is on file: the person's GitHub account number, which kind of
+form it is, the date it was signed, the date it expires if it does, and the name
+on it. The record is kept under the owner's own account, taken from the session.
+The operator key can read whose form is missing and records nothing.
+
+The page also lists, for an owner only, the people who are paid only in
+stablecoins: their GitHub account and login, what they were paid this year, what
+is written down for them, and whether a form is on file. It shows no wallet. An
+administrator who is no owner sees the bank payees alone.
+
+The name must be the one the person has at Stripe at that moment, letter for
+letter. Any other is refused and nothing is recorded. A person who is paid only
+in stablecoins has no name at Stripe, and then the name on the form is taken as
+it is. A name with six or more digits is refused, because it may be a tax number
+typed in the wrong place. The newest record counts. If the name at Stripe
+changes, the form is not for that name any more. No record, a date in the future
+or an expired form is no form.
 
 A W-8 always expires, at the latest on the last day of the third calendar year
 after the year it was signed in. That day is also used when the administrator
@@ -240,6 +256,18 @@ pure def taxFormKnown(kind: str): bool = taxFormKinds.contains(kind)
 pure def taxFormExpires(kind: str): bool = Set("W-8BEN", "W-8BEN-E").contains(kind)
 pure def taxFormLastYear(signedYear: int): int = signedYear + 3
 pure def lawEveryW8Expires(kind: str): bool = (taxFormKnown(kind) and kind != "W-9" and kind != "other") implies taxFormExpires(kind)
+pure val nameDigitsBelow = 6
+pure def recordsTaxForm(administrator: bool, owner: bool, kind: str, nameDigits: int): bool =
+  administrator and owner and taxFormKnown(kind) and nameDigits < nameDigitsBelow
+pure def listsCoinPayee(owner: bool, paidByBank: bool): bool = owner and not(paidByBank)
+pure def lawOnlyAnOwnerSeesCoinPayees(paidByBank: bool): bool = not(listsCoinPayee(false, paidByBank))
+pure def formNameTaken(nameAtStripe: str, nameOnForm: str): bool = nameAtStripe == "" or nameAtStripe == nameOnForm
+pure def lawOnlyAnOwnerRecordsAForm(administrator: bool, owner: bool, kind: str, nameDigits: int): bool =
+  recordsTaxForm(administrator, owner, kind, nameDigits) implies (administrator and owner)
+pure def lawATaxNumberIsNoName(administrator: bool, owner: bool, kind: str, nameDigits: int): bool =
+  nameDigits >= 6 implies not(recordsTaxForm(administrator, owner, kind, nameDigits))
+pure def lawAnotherNameThanStripesIsRefused(nameAtStripe: str, nameOnForm: str): bool =
+  (nameAtStripe != "" and nameAtStripe != nameOnForm) implies not(formNameTaken(nameAtStripe, nameOnForm))
 ```
 
 ### A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator
@@ -545,6 +573,9 @@ pure val everyPayee = Set(DetailsMissing, DetailsChecking, PayeeReady, PayeeBarr
 pure val factsValues = tuples(Set(true, false), Set(true, false), everyPayee, everyCheck, Set(true, false), tuples(everyCheck, everyCheck, everyCheck, Set(true, false))).map(t =>
   { sharing: t._1, disputed: t._2, payee: t._3, admin: t._4, settled: t._5, hold: t._6._1, name: t._6._2, taxForm: t._6._3, counted: t._6._4 })
 pure val kindValues = Set("W-9", "W-8BEN", "W-8BEN-E", "other", "w-9", "")
+pure val nameDigitsValues = Set(0, 5, 6, 9)
+pure val nameAtStripeValues = Set("", "Jane Doe")
+pure val nameOnFormValues = Set("", "Jane Doe", "Jane Smith")
 pure val listAgeValues = Set(-1, 0, 172800, 172801)
 pure val undecidedValues = Set(0, 1)
 pure val matchesValues = Set(0, 1, 3)

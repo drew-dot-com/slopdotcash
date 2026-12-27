@@ -3,8 +3,8 @@ import { EvmRpc, type Hex } from "@repo/platform/chain/evm"
 import { type SignedType2, readSignedType2 } from "../chain/evm/transactions.ts"
 import { type Step, advance, withAttempt } from "../journal/bindings.vibe"
 import { type Entries, type Scope, within } from "../journal/journal.vibe"
-import { adoptedBinding, cancellationKey, consentCandidate, observationKey, pendingKeys, retainedConsent } from "./stored.vibe"
-import { withdrawalStuck } from "../../gen/settlement__payoutHoldGate.effect.vibe"
+import { adoptedBinding, bindingArguments, cancellationKey, consentCandidate, observationKey, pendingKeys, retainedConsent } from "./stored.vibe"
+import { type ApprovalFacts, type SignedApprovalStep, signedApprovalStep, withdrawalStuck } from "../../gen/settlement__payoutHoldGate.effect.vibe"
 import { cancellationFees } from "../../gen/settlement__signer.effect.vibe"
 import { CANCELLATION_GAS as cancellationGas, MAX_FEE_PER_GAS } from "../kernels/attesterLimits.ts"
 import { Attempt, AttemptHeld, type Deployment, LimitRefused, MAX_GAS_CEILING, SignerUnavailable, attesterAccount, authorityInForce, frozenLimit, knownTransaction, plainSigner, readAttempt, sameAttempt, signedWithin, transactionAllowed } from "./evm.vibe"
@@ -84,16 +84,27 @@ effect function readOpenWithdrawal(entries: Entries, transactionId: string) {
   return Schema.decodeUnknownEffect(OpenWithdrawal)(try entries.get(openWithdrawalKey(transactionId))) catch () => undefined
 }
 
-effect function watchWithdrawal(scope: Scope, attempt: Attempt, nonce: number, onHold: boolean) {
+effect function watchWithdrawal(scope: Scope, attempt: Attempt, nonce: number, step: SignedApprovalStep) {
+  if (step === "ApprovalKeep") return
   const now = Math.floor((try Clock.currentTimeMillis) / 1000)
   try within(scope, (entries) => effect {
     const prior = try readOpenWithdrawal(entries, attempt.transactionId)
-    if (onHold && prior === undefined) try entries.put(openWithdrawalKey(attempt.transactionId), { openedAt: now, nonce, used: false } satisfies OpenWithdrawal)
-    if (!onHold && prior !== undefined) try entries.put(openWithdrawalKey(attempt.transactionId), null)
+    if (step === "ApprovalWithdraw" && prior === undefined) try entries.put(openWithdrawalKey(attempt.transactionId), { openedAt: now, nonce, used: false } satisfies OpenWithdrawal)
+    if (step === "ApprovalResend" && prior !== undefined) try entries.put(openWithdrawalKey(attempt.transactionId), null)
   })
 }
 
-effect function refreshWithdrawal(scope: Scope, deployment: Deployment, attempt: Attempt) {
+export effect function watchHeldApproval<R>(scope: Scope, attempt: Attempt, approval: (githubUserId: string, destination: string) => ApprovalFacts!never!R) {
+  const signed = readSignedType2(attempt.rawTransaction as Hex)
+  if (signed === undefined) return
+  const call = bindingArguments(signed.request.data) catch () => undefined
+  if (call === undefined) return
+  const archived = within(scope, (entries) => readCancellation(entries, cancellationKey(attempt))) catch () => undefined
+  const step = signedApprovalStep(try approval(call.actor.toString(), call.destination.toLowerCase()), archived?.reason.kind === "on-hold")
+  try watchWithdrawal(scope, attempt, signed.request.nonce, step)
+}
+
+export effect function refreshWithdrawal(scope: Scope, deployment: Deployment, attempt: Attempt) {
   const open = try within(scope, (entries) => readOpenWithdrawal(entries, attempt.transactionId))
   if (open === undefined) return
   const next = (try EvmRpc).nonce(deployment.identityAuthority, "latest") catch () => undefined
@@ -164,16 +175,13 @@ export effect function cancelObsoleteStoredBinding<IE, IR, SE, SR, HR>(scope: Sc
   const archiveKey = cancellationKey(attempt)
   let archived = try within(scope, (entries) => readCancellation(entries, archiveKey))
   const observe = (winner: string) => reconcileBindingWinner(scope, deployment, { network: attempt.network, vault: attempt.vault, originalTransactionId: attempt.transactionId, winnerTransactionId: winner }, { kind: "scheduled" })
-  try refreshWithdrawal(scope, deployment, attempt)
   if ((try observe(archived?.transactionId ?? attempt.transactionId)).state !== "pending") return settled
   try within(scope, (entries) => retainedConsent(entries, deployment, attempt, deployment.consentNonceLimit))
   if ((try authorityInForce(deployment)) !== deployment.identityAuthority) throw held("Wrong identity signer")
   const intent = try facts.intent()
   const original = intent.signed.request
-  if (archived !== undefined) try watchWithdrawal(scope, attempt, original.nonce, archived.reason.kind === "on-hold")
   if (archived === undefined) {
     const obsolete = try obsolescence(intent, facts)
-    try watchWithdrawal(scope, attempt, original.nonce, obsolete?.reason.kind === "on-hold")
     if (obsolete === undefined) return undefined
     const latest = try (try EvmRpc).head("latest")
     const fees = try cancellation(original, latest.baseFeePerGas ?? 0n, deployment.gasCeiling)

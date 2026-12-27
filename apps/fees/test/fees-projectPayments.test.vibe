@@ -152,7 +152,7 @@ function bankOf(world: World) {
     payouts.finish(payouts.accounts[0]?.id ?? "", { name: "Jane Doe" })
     world.clock.advance(660_000)
     try run("*/5 * * * *")
-    try orDie(cards.recordPayee({ record: "tax-form", githubId: person, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, recordedBy: "drew" }))
+    try orDie(cards.recordPayee({ record: "tax-form", githubId: person, kind: "W-9", signedOn: "2027-01-10", expiresOn: null, forName: "Jane Doe", recordedBy: 583 }))
   }
   return { payouts, run, notice, ready }
 }

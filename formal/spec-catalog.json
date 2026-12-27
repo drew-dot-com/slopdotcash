@@ -2776,7 +2776,7 @@
     },
     {
       "path": "spec/backend/payoutHolds.md",
-      "sha256": "046937d4c65a7c41df05d92a86632726ca959ad54ccebcf7b35d301c8f816767",
+      "sha256": "bbbd71154dd2df26bcee1adcbf7a9c3a7376482d95d8592db4604a676a77c6cb",
       "module": "backend__payoutHolds",
       "stories": [
         {
@@ -2785,7 +2785,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list",
-          "line": 124
+          "line": 135
         }
       ],
       "rules": [
@@ -2842,6 +2842,10 @@
             "stuckCountSeconds",
             "countsStuck",
             "lawAnOldCountIsLeftOut",
+            "approverSilent",
+            "tellsOfApprovers",
+            "lawACountIsAddedOrItsApproverIsSilent",
+            "lawASilentApproverIsToldOnceADay",
             "senderWarnSeconds",
             "warnsOfSender",
             "lawTheEmailComesBeforeTheSenderStops",
@@ -2850,7 +2854,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A new copy replaces the old one only when it is whole and plausible",
-          "line": 129,
+          "line": 140,
           "definitions": [
             "ListSize",
             "ListFile",
@@ -2871,7 +2875,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / The list is checked each day and a copy last checked more than seven days ago counts as unread",
-          "line": 174,
+          "line": 185,
           "definitions": [
             "listCheckSeconds",
             "listWarnSeconds",
@@ -2885,7 +2889,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A wallet is approved for new payments only when its account and the wallet itself are both clear",
-          "line": 196,
+          "line": 207,
           "definitions": [
             "WalletAnswer",
             "walletAnswer",
@@ -2902,7 +2906,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / A held person sees only that the payout is on hold and whom to write to",
-          "line": 238,
+          "line": 249,
           "definitions": [
             "PayoutNotice",
             "payoutNotice",
@@ -2912,7 +2916,7 @@
         },
         {
           "heading": "Story: Keep one copy of the Treasury list / Samples cover each cause, each answer and each edge of the list",
-          "line": 259,
+          "line": 270,
           "definitions": [
             "sourceValues",
             "evidenceValues",
@@ -2926,6 +2930,7 @@
             "untoldValues",
             "withdrawalsStuckValues",
             "countAgeValues",
+            "silentApproversValues",
             "lastSizeValues",
             "listFileValues",
             "listAgeValues"
@@ -2952,11 +2957,11 @@
         },
         {
           "target": "../settlement/payoutHoldGate.md",
-          "line": 206
+          "line": 217
         },
         {
           "target": "../cards/payouts.md",
-          "line": 242
+          "line": 253
         }
       ]
     },
@@ -4750,7 +4755,7 @@
     },
     {
       "path": "spec/backend/taxForms.md",
-      "sha256": "7f17ea518ed55603102865db2784f94846954aaa9727db4cc7673f0557bc97b0",
+      "sha256": "bd7e5668433993a7dc7782c71c035602fcd93f50cad7392e8284a2aaef768242",
       "module": "backend__taxForms",
       "stories": [
         {
@@ -5671,7 +5676,7 @@
     },
     {
       "path": "spec/cards/payouts.md",
-      "sha256": "c717a706b8624c043150e6dbcda147c8c0fe039e2b25676c8bcf0de0caa0fee7",
+      "sha256": "9cf2c47a056aaa47845a3df5abc7493bfed8253926fa061eb566669449a4d138",
       "module": "cards__payouts",
       "stories": [
         {
@@ -5698,7 +5703,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / An admin picks who is paid, and only that person gives bank details",
-          "line": 67,
+          "line": 72,
           "definitions": [
             "PayeeStep",
             "OpenStep",
@@ -5714,7 +5719,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The admin who named the payee is still one, or a current admin confirms the payee",
-          "line": 115,
+          "line": 120,
           "definitions": [
             "Check",
             "adminLookSeconds",
@@ -5727,7 +5732,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What Stripe says about a payee is read again before every payment, and a change waits 7 days",
-          "line": 140,
+          "line": 145,
           "definitions": [
             "PayeeState",
             "payeeSettleSeconds",
@@ -5743,7 +5748,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Money leaves only when every check is clear, and a check that was not read is not clear",
-          "line": 175,
+          "line": 180,
           "definitions": [
             "PayoutFacts",
             "PayoutGate",
@@ -5754,18 +5759,26 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A tax form counts once an administrator recorded it, under the same name and before it expires",
-          "line": 215,
+          "line": 220,
           "definitions": [
             "taxFormKinds",
             "taxFormKnown",
             "taxFormExpires",
             "taxFormLastYear",
-            "lawEveryW8Expires"
+            "lawEveryW8Expires",
+            "nameDigitsBelow",
+            "recordsTaxForm",
+            "listsCoinPayee",
+            "lawOnlyAnOwnerSeesCoinPayees",
+            "formNameTaken",
+            "lawOnlyAnOwnerRecordsAForm",
+            "lawATaxNumberIsNoName",
+            "lawAnotherNameThanStripesIsRefused"
           ]
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payee's name is compared with the US Treasury's list, and a possible match waits for an administrator",
-          "line": 245,
+          "line": 273,
           "definitions": [
             "nameListSeconds",
             "wholeNameSeconds",
@@ -5782,7 +5795,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is written down with its exact shares before anything is sent, once a month and from US$25",
-          "line": 303,
+          "line": 331,
           "definitions": [
             "payoutMinimumCents",
             "PlanStep",
@@ -5797,7 +5810,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Nothing is sent when the account holds too little, and the month stays open",
-          "line": 334,
+          "line": 362,
           "definitions": [
             "missingFunds",
             "readAsClear",
@@ -5810,7 +5823,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A share is in at most one payment that still counts",
-          "line": 360,
+          "line": 388,
           "definitions": [
             "PayoutState",
             "countsNow",
@@ -5820,7 +5833,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / A payment is looked up at Stripe before it is tried again, and is never given up because time passed",
-          "line": 375,
+          "line": 403,
           "definitions": [
             "Lookup",
             "SendStep",
@@ -5837,7 +5850,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Posted is not final, and shares come free only when Stripe can no longer send the payment",
-          "line": 425,
+          "line": 453,
           "definitions": [
             "PayoutSeen",
             "payoutWatchSeconds",
@@ -5854,7 +5867,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / What a person was paid is added to their total in the same write",
-          "line": 474,
+          "line": 502,
           "definitions": [
             "TotalLine",
             "totalLine",
@@ -5867,7 +5880,7 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / The setup page names the payee, and says what waits, what is on its way and what was paid",
-          "line": 506,
+          "line": 534,
           "definitions": [
             "PayoutPage",
             "payoutPage",
@@ -5879,12 +5892,15 @@
         },
         {
           "heading": "Story: Pay a project its share once a month, and never twice / Samples cover each month, amount and edge",
-          "line": 540,
+          "line": 568,
           "definitions": [
             "everyCheck",
             "everyPayee",
             "factsValues",
             "kindValues",
+            "nameDigitsValues",
+            "nameAtStripeValues",
+            "nameOnFormValues",
             "listAgeValues",
             "undecidedValues",
             "matchesValues",
@@ -5925,28 +5941,32 @@
           "line": 9
         },
         {
+          "target": "../fees/projectPayments.md",
+          "line": 38
+        },
+        {
           "target": "./places.md",
-          "line": 72
+          "line": 77
         },
         {
           "target": "../backend/taxForms.md",
-          "line": 181
-        },
-        {
-          "target": "../backend/payoutHolds.md",
           "line": 186
         },
         {
+          "target": "../backend/payoutHolds.md",
+          "line": 191
+        },
+        {
           "target": "../backend/taxForms.md",
-          "line": 235
+          "line": 251
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 261
+          "line": 289
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 519
+          "line": 547
         }
       ]
     },
@@ -21740,7 +21760,7 @@
     },
     {
       "path": "spec/operations/index.md",
-      "sha256": "42141335ec067afb633eac918b8e6a5e60fcb23ff90d2e0e706924548a76ba86",
+      "sha256": "e9fc87f18c0700f3ed69c94e5c46cef9830c3b2877d9a13838c875398db4e97e",
       "module": "operations",
       "stories": [],
       "rules": [],
@@ -21795,52 +21815,56 @@
           "line": 17
         },
         {
-          "target": "./slopbotRuntime.md",
+          "target": "./termsDates.md",
           "line": 18
         },
         {
-          "target": "./slopbotQuotaWitness.md",
+          "target": "./slopbotRuntime.md",
           "line": 19
         },
         {
-          "target": "./publicationLock.md",
+          "target": "./slopbotQuotaWitness.md",
           "line": 20
         },
         {
-          "target": "./intakeHealth.md",
+          "target": "./publicationLock.md",
           "line": 21
         },
         {
-          "target": "./escrowQualification.md",
+          "target": "./intakeHealth.md",
           "line": 22
         },
         {
-          "target": "./releaseCoverage.md",
+          "target": "./escrowQualification.md",
           "line": 23
         },
         {
-          "target": "./dailyCollection.md",
+          "target": "./releaseCoverage.md",
           "line": 24
         },
         {
-          "target": "./paymentJobs.md",
+          "target": "./dailyCollection.md",
           "line": 25
         },
         {
-          "target": "./paymentRun.md",
+          "target": "./paymentJobs.md",
           "line": 26
         },
         {
-          "target": "./extendedQualification.md",
+          "target": "./paymentRun.md",
           "line": 27
         },
         {
-          "target": "./upgradeVerification.md",
+          "target": "./extendedQualification.md",
           "line": 28
         },
         {
+          "target": "./upgradeVerification.md",
+          "line": 29
+        },
+        {
           "target": "../slopbot/assessmentInbox.md",
-          "line": 35
+          "line": 36
         }
       ]
     },
@@ -23878,6 +23902,43 @@
         {
           "target": "./release.md",
           "line": 3
+        }
+      ]
+    },
+    {
+      "path": "spec/operations/termsDates.md",
+      "sha256": "1345421f12ba638ce1efd13dd5e855624ca76cd1d7bbd311d98d85b9de7029ff",
+      "module": "operations__termsDates",
+      "stories": [
+        {
+          "heading": "Story: Release terms only once their date has come",
+          "line": 8
+        }
+      ],
+      "rules": [
+        {
+          "heading": "Story: Release terms only once their date has come / A release stops while the date of any card or maintainer terms still lies ahead",
+          "line": 13,
+          "definitions": [
+            "termsDates",
+            "termsMayShip",
+            "lawTermsDatedAheadNeverShip",
+            "daysAheadValues"
+          ]
+        }
+      ],
+      "imports": [
+        "cards__charges",
+        "cards__shares"
+      ],
+      "references": [
+        {
+          "target": "./release.md",
+          "line": 16
+        },
+        {
+          "target": "../cards/charges.md",
+          "line": 17
         }
       ]
     },
@@ -38680,7 +38741,7 @@
     },
     {
       "path": "spec/settlement/payoutHoldGate.md",
-      "sha256": "4308795f5a073c57fd9cf9cfa3a09241e02f05a2cd159b310db00831f89d43f3",
+      "sha256": "0116b5908fb1db7fba2df3ec236d6b19e6ebb03487473ca5decca252192155c9",
       "module": "settlement__payoutHoldGate",
       "stories": [
         {
@@ -38714,7 +38775,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / A signed month is published with a held account's part closed",
-          "line": 64,
+          "line": 68,
           "definitions": [
             "MonthPart",
             "closesPart",
@@ -38733,7 +38794,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / The keeper steps over a held account, and a month with a closed part is not complete",
-          "line": 118,
+          "line": 122,
           "definitions": [
             "holdsCopySeconds",
             "holdsUsable",
@@ -38748,7 +38809,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / A payment already signed for a held account is withdrawn, and nobody else waits for it",
-          "line": 150,
+          "line": 154,
           "definitions": [
             "WithdrawalFacts",
             "WithdrawalStep",
@@ -38765,7 +38826,7 @@
         },
         {
           "heading": "Story: Pay everyone but a held account / Samples cover each answer and each part",
-          "line": 193,
+          "line": 197,
           "definitions": [
             "answerValues",
             "approvalValues",
@@ -38797,11 +38858,11 @@
         },
         {
           "target": "./keeperLifecycle.md",
-          "line": 154
+          "line": 158
         },
         {
           "target": "../backend/payoutHolds.md",
-          "line": 168
+          "line": 172
         }
       ]
     },
@@ -42993,7 +43054,7 @@
     },
     {
       "path": "spec/slopbot/cardDeposits.md",
-      "sha256": "6768e9cc2bb4bb52a3e293d16fb94b654f9c10ad68b9e642c0a51345f51065e7",
+      "sha256": "5af9f19c990db7573fb91a4aadd495961de0adbc2fc5a26675922ebb91ae3578",
       "module": "slopbot__cardDeposits",
       "stories": [
         {
@@ -43088,7 +43149,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Just before a payment, Slopbot says whether the wallet's owner and admin still stand",
-          "line": 259,
+          "line": 262,
           "definitions": [
             "StandingRead",
             "Standing",
@@ -43099,7 +43160,7 @@
         },
         {
           "heading": "Story: Pay a refundable stablecoin deposit instead of saving a card / Samples cover each deposit, ruling and wallet",
-          "line": 284,
+          "line": 287,
           "definitions": [
             "publishedValues",
             "monthCentsValues",
@@ -43170,7 +43231,7 @@
         },
         {
           "target": "../fees/projectPayments.md",
-          "line": 261
+          "line": 264
         }
       ]
     },
@@ -43402,7 +43463,7 @@
     },
     {
       "path": "spec/slopbot/cardPages.md",
-      "sha256": "88f415d7709ff1cd742a1638c5fa22656d78a8d0ff4079e9d2075fcf2daeb541",
+      "sha256": "119b7763924c15b86c01a626bf487c71a539ea118789b3ed9bb56c0b58d29ab6",
       "module": "slopbot__cardPages",
       "stories": [
         {
@@ -43478,7 +43539,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Setup shows whether a repository earns, and its admin turns the share on",
-          "line": 263,
+          "line": 268,
           "definitions": [
             "earningReadSeconds",
             "earningRetrySeconds",
@@ -43499,7 +43560,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / A named payee opens setup without write access, and sees only their own step",
-          "line": 338,
+          "line": 343,
           "definitions": [
             "SetupView",
             "setupView",
@@ -43509,7 +43570,7 @@
         },
         {
           "heading": "Story: Save a card, see what it paid, and run the gate from the site / Samples cover each answer, card and charge",
-          "line": 358,
+          "line": 363,
           "definitions": [
             "peopleValues",
             "checkedAtValues",
@@ -43585,11 +43646,11 @@
         },
         {
           "target": "../cards/payouts.md",
-          "line": 214
+          "line": 225
         },
         {
           "target": "../cards/shares.md",
-          "line": 266
+          "line": 271
         }
       ]
     },

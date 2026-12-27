@@ -2,7 +2,7 @@
 import { isoNow } from "@repo/platform/clock"
 import { sha256Hex } from "@repo/platform/crypto"
 import { D1, type Statement, first, rows, sql } from "@repo/platform/d1"
-import { acceptedByOwner, checksList, copyAccepted, countsStuck, listWarnSeconds, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
+import { acceptedByOwner, approverSilent, checksList, copyAccepted, countsStuck, listWarnSeconds, tellsOfApprovers, tellsOfHolds, tellsOfStuck, warnsOfList, warnsOfSender } from "../../gen/backend__payoutHolds.effect.vibe"
 import { listAge, openHold } from "./holds.vibe"
 import { parseTreasuryList } from "./treasury.ts"
 
@@ -11,7 +11,9 @@ const fileNames = { names: "SDN.CSV", aliases: "ALT.CSV", places: "ADD.CSV", rem
 const fileBytes = 12 * 1024 * 1024
 const rowsPerWrite = 4000
 
-export type AlertKind = "holds-placed" | "list-old" | "list-missing" | "holds-unread" | "withdrawal-stuck"
+export type AlertKind = "holds-placed" | "list-old" | "list-missing" | "holds-unread" | "withdrawal-stuck" | "approver-silent"
+const stuckMark = 0
+const silentMark = 1
 type AlertRecord = "holds-placed" | "list-old" | "holds-unread" | "withdrawal-stuck"
 
 export service PayoutHoldMail {
@@ -32,7 +34,7 @@ schema ListRow {
 schema UntoldRow { readonly untold: number; readonly newest: number }
 schema LastRow { readonly sent_at: string }
 schema AcceptedRow { readonly accepted: number }
-schema StuckRow { readonly stuck: number; readonly counted_at: string }
+schema StuckRow { readonly approver: number; readonly stuck: number; readonly counted_at: string }
 schema SenderRow { readonly read_at: string | null; readonly open: number }
 
 effect function refusedList(reason: string): never!TreasuryListRefused {
@@ -135,8 +137,8 @@ export effect function tellOfHolds() {
   if (row !== undefined && tellsOfHolds(row.untold)) try told("holds-placed", "holds-placed", row.untold, row.newest)
 }
 
-effect function toldToday(record: AlertRecord) {
-  const sent = try first(LastRow, sql`SELECT sent_at FROM payout_hold_alerts WHERE kind = ${record} ORDER BY sent_at DESC LIMIT 1`)
+effect function toldToday(record: AlertRecord, through?: number) {
+  const sent = try first(LastRow, sql`SELECT sent_at FROM payout_hold_alerts WHERE kind = ${record} AND (${through ?? null} IS NULL OR through_hold = ${through ?? null}) ORDER BY sent_at DESC LIMIT 1`)
   return sent !== undefined && (try listAge(sent.sent_at)) < 86_400
 }
 
@@ -150,9 +152,14 @@ export effect function tellOfUnreadHolds() {
 
 export effect function tellOfStuckWithdrawals() {
   let stuck = 0
-  for (const row of try rows(StuckRow, sql`SELECT stuck, counted_at FROM payout_withdrawals_stuck WHERE stuck > 0`)) if (countsStuck(try listAge(row.counted_at))) stuck += row.stuck
-  if (!tellsOfStuck(stuck, try toldToday("withdrawal-stuck"))) return
-  try told("withdrawal-stuck", "withdrawal-stuck", stuck, 0)
+  let silent = 0
+  for (const row of try rows(StuckRow, sql`SELECT source LIKE 'approvals:%' AS approver, stuck, counted_at FROM payout_withdrawals_stuck`)) {
+    const age = try listAge(row.counted_at)
+    if (countsStuck(age)) stuck += row.stuck
+    if (row.approver === 1 && approverSilent(age)) silent += 1
+  }
+  if (tellsOfStuck(stuck, try toldToday("withdrawal-stuck", stuckMark))) try told("withdrawal-stuck", "withdrawal-stuck", stuck, stuckMark)
+  if (tellsOfApprovers(silent, try toldToday("withdrawal-stuck", silentMark))) try told("approver-silent", "withdrawal-stuck", silent, silentMark)
 }
 
 export effect function tellOfOldList() {

@@ -645,7 +645,7 @@ describe("Run the card gate on a repository", () => {
     await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
     await site.sql("INSERT INTO card_payee_accounts (github_id, mode, account_ref, method_ref, country, entity, name, state, name_check, name_undecided, name_checked_at, changed_at, opened_at, looked_at) VALUES (?, 'live', 'acct_0', 'pm_0', 'US', 'person', 'Иван Петров', 'ready', 'held', 1, ?, ?, ?, ?)", ada.id, from(-hour), from(-9 * day), from(-9 * day), from(0));
     await signIn(owner.login, "/admin?section=holds");
-    await shown({ text: "Иван Петров", exact: true }).toMatchObject({ visible: true });
+    await shown({ text: "Иван Петров", exact: true, within: named("region", "Names to check") }).toMatchObject({ visible: true });
     await accessible();
     await picture("admin-payee-names");
     await phone("admin-payee-names");
@@ -659,6 +659,49 @@ describe("Run the card gate on a repository", () => {
     await site.click(named("button", "Another person"));
     await shown({ text: "No names wait", exact: true }).toMatchObject({ visible: true });
     expect(await site.sql("SELECT entry_id, decision, reason, decided_by FROM card_name_decisions ORDER BY decision_id")).toEqual([{ entry_id: "whole-name", decision: "listed", reason: "Looks like the one on the list.", decided_by: owner.id }, { entry_id: "whole-name", decision: "another-person", reason: "Compared by hand with the Treasury's list.", decided_by: owner.id }]);
+  });
+
+  // spec/cards/payouts.md, "A tax form counts once an administrator recorded it, under the same name and before it expires"
+  it("lets an owner record that a tax form is on file, and refuses a number or another name", async () => {
+    const owner = { id: 18633264, login: "octo-owner" } as const;
+    await site.cards("paying");
+    await site.deploy({ ADMIN_GITHUB_IDS: String(owner.id), PROJECT_MODERATOR_GITHUB_IDS: "", OPERATOR_GITHUB_IDS: "" });
+    await site.user(owner.id, owner.login);
+    await gate();
+    await facts(400, 3);
+    await optedIn();
+    await site.sql("INSERT INTO card_payees (repository_id, mode, owner_id, github_id, login, set_by, set_at) VALUES (?, 'live', ?, ?, ?, ?, ?)", repositoryId, mona.id, ada.id, ada.login, mona.id, from(-day));
+    await site.sql("INSERT INTO card_payee_accounts (github_id, mode, account_ref, method_ref, country, entity, name, state, name_check, name_undecided, name_checked_at, changed_at, opened_at, looked_at) VALUES (?, 'live', 'acct_0', 'pm_0', 'US', 'person', 'Ada Vance', 'ready', 'clear', 0, ?, ?, ?, ?)", ada.id, from(-hour), from(-9 * day), from(-9 * day), from(0));
+    await site.sql("INSERT INTO project_payments (id, repository_id, network, month, part, token, fee_wallet, wallet, person_id, amount, phase, recorded_at) VALUES (1, 991, 'base-mainnet', '2026-12', 1, ?, ?, ?, 990001, 7500000, 'recorded', 'x')", `0x${"a".repeat(40)}`, `0x${"b".repeat(40)}`, `0x${"c".repeat(40)}`);
+    await signIn(owner.login, "/admin?section=holds");
+    const section = named("region", "Tax forms");
+    const says = (text: string) => shown({ text, within: section }).toMatchObject({ visible: true });
+    await says("Ada Vance");
+    await says("Paid only in stablecoins");
+    await says("990001");
+    await says("US$7.50");
+    await says("Keep the signed form outside our systems. Record here only that it is on file.");
+    await accessible();
+    const record = async (name: string) => {
+      await site.fill(named("textbox", "Name on the form", { within: section }), name);
+      await site.click(named("button", "Record that it is on file"));
+    };
+    await site.fill(named("textbox", "GitHub number of the person paid", { within: section }), String(ada.id));
+    await site.fill({ label: "Signed on", within: section }, "2026-12-01");
+    await site.allow("409", "422");
+    await record("123-45-6789");
+    await says("Write the name on the form, never a tax number.");
+    await record("Ada V.");
+    await says("This person has another name at Stripe. Nothing was recorded.");
+    expect(await site.sql("SELECT count(*) AS forms FROM card_tax_forms")).toEqual([{ forms: 0 }]);
+    await accessible();
+    await record("Ada Vance");
+    await says("Recorded. A form for Ada Vance is on file.");
+    await says("On file");
+    await accessible();
+    await picture("admin-tax-forms");
+    await phone("admin-tax-forms");
+    expect(await site.sql("SELECT github_id, kind, for_name, signed_on, expires_on, recorded_by FROM card_tax_forms")).toEqual([{ github_id: ada.id, kind: "W-9", for_name: "Ada Vance", signed_on: "2026-12-01", expires_on: null, recorded_by: String(owner.id) }]);
   });
 
   // spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"
@@ -797,6 +840,9 @@ describe("Run the card gate on a repository", () => {
     await says("$3.75 this month");
     await says("$11.25 in total");
     await shown(named("button", "Change wallet")).toMatchObject({ visible: true });
+    await site.fill(named("textbox", "New wallet address", { within: section }), wallet);
+    await site.click(named("button", "Change wallet"));
+    await says("This wallet was already set. If someone else had set it, waiting payments are in your name now and wait 7 days again.");
     await accessible();
     await picture("setup-wallet-set");
     await phone("setup-wallet-set");
@@ -804,7 +850,7 @@ describe("Run the card gate on a repository", () => {
     await site.serve(walletPath, 200, view({ ...none, monthMinor: 375, totalMinor: 1125 }));
     await site.click(named("button", "Clear wallet"));
     await says("The wallet is cleared. New requests give your project nothing.");
-    expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT"]);
+    expect((await site.sent()).filter((entry) => entry.path === walletPath).map((entry) => entry.method)).toEqual(["PUT", "PUT", "PUT", "PUT", "PUT"]);
 
     await site.serve(readPath, 200, view({ ...none, waiting: true }, "earns", true));
     await site.open(setupPath);

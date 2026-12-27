@@ -210,16 +210,21 @@ made, counted by day, repository, mode and state. It names no contributor, no
 card and no pull request, and it changes nothing.
 
 It also reads `GET /api/v1/operator/card-payees`, which lists the people named
-to be paid with the name Stripe gives, and `POST` there records a tax form that
-is on file ([payouts](../cards/payouts.md)). The secret does not say who holds
-it, so each record carries the name they type. That is not enough for a decision
-about a name on the sanctions list, so the secret cannot make one.
+to be paid with the name Stripe gives and whether a tax form is on file. It only
+reads. The secret does not say who holds it, so it can neither decide about a
+name on the sanctions list nor record a tax form.
 
 An administrator reads the names that wait for a decision on the Administration
 page, `GET /api/v1/admin/card-payee-names`. An owner decides there with a
 written reason, `POST` on the same address, and the card service keeps the
 decision with the owner's account number from the session. Other members are
 refused.
+
+`GET /api/v1/admin/card-tax-forms` works the same way. It shows administrators
+the people named to be paid by bank and whether a form is on file, and an owner
+records a form with `POST` on that address ([payouts](../cards/payouts.md)). An
+owner also gets the people paid only in stablecoins, with their totals. The
+form itself and any tax number are never sent there.
 
 A stale-pull-request job that runs on a person's own token looks like that
 person to GitHub, so the page tells maintainers to run it as a bot.

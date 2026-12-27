@@ -2,7 +2,7 @@
 import { assert, layer } from "@effect/vitest"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { repoRoot } from "@repo/platform/testing/paths"
-import { type Reviewed, driftMessage, isolationIssue, readReviewed, secretDrift } from "../src/release/publish/config.vibe"
+import { type Reviewed, driftMessage, isolationIssue, readReviewed, secretDrift, termsIssue } from "../src/release/publish/config.vibe"
 import { configsFor, publicationOrder } from "../src/release/publish/order.vibe"
 import { siteServices } from "../src/release/publish/publisher.vibe"
 
@@ -70,6 +70,21 @@ layer(NodeServices.layer)((it) => {
       siteBehind: issue(listed, listed, {}),
       unknown: issue({ CARD_MODE: "on" }, { CARD_MODE: "on" }),
     }, { shipped: undefined, same: undefined, paused: undefined, slopbotAhead: disagreement, serviceAhead: disagreement, otherList: disagreement, siteBehind: disagreement, unknown: disagreement })
+  })
+
+  it.effect(`A release stops while any terms date lies ahead, and the dates it reads are the ones in the specs (spec/operations/termsDates.md, "A release stops while the date of any card or maintainer terms still lies ahead")`, () => effect {
+    const fs = try FileSystem.FileSystem
+    const files = try Path.Path
+    const written: string[] = []
+    for (const name of ["charges", "shares"]) {
+      const spec = try fs.readFileString(files.join(repoRoot, "spec/cards", `${name}.md`))
+      written.push(...[...spec.matchAll(/^pure val (?:termsVersion|\w+TermsVersion) = "([^"]+)"/gmu)].map((found) => found[1] ?? ""))
+    }
+    const newest = written.sort().at(-1) ?? ""
+    const before = new Date(Date.parse(newest) - 86_400_000).toISOString().slice(0, 10)
+    const refusal = `terms are dated ${newest}, which is later than today, ${before}: set the date in spec/cards to the day of the release`
+    assert.deepStrictEqual([termsIssue(newest), termsIssue(before)], [undefined, refusal])
+    assert.deepStrictEqual([termsIssue("2027-01-05", ["2027-01-05", "2026-12-26"]), termsIssue("2027-01-05", ["2026-12-26", "2099-01-01"])], [undefined, "terms are dated 2099-01-01, which is later than today, 2027-01-05: set the date in spec/cards to the day of the release"])
   })
 
   it.effect("The site reaches the card service only after a production release published it", () => effect {

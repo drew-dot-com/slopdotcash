@@ -220,7 +220,10 @@ only once that wallet has been set for 7 days, so a change also moves parts that
 are not paid yet. When another admin saves the address that is already set, they
 become the one who set it. That counts as clearing it and setting it again: the
 history gets both lines, and the 7 days start again, because payments then depend
-on another person. The same admin saving it again changes nothing. A deposit whose own ask names a project's wallet keeps that
+on another person. The same admin saving it again changes nothing. When the address
+stays the same, the page says that waiting payments may have moved to the admin's
+name and wait 7 days again, not that new requests alone are touched. A
+deposit whose own ask names a project's wallet keeps that
 address. When the repository's owner account changes the wallet is
 cleared with the opt-in. Each of these changes adds a line to a history that is
 never rewritten: when, who, the old address and the new one. A clearing that

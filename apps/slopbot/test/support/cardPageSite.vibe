@@ -14,6 +14,7 @@ import { payeeStanding } from "../../src/fee/payee.vibe"
 import { cardServiceVia } from "../../src/cards/service.vibe"
 import { cardOperatorRoutes } from "../../src/cards/operator.vibe"
 import { payeeNameRoutes } from "../../src/cards/payeeNames.vibe"
+import { taxFormRoutes } from "../../src/cards/taxForms.vibe"
 import { cardRoutes } from "../../src/cards/site.vibe"
 import { valueQueueAccess } from "../../src/value/requests/operator.vibe"
 import { cardNoticePath, cardPayoutNoticePath } from "../../src/client/cards.vibe"
@@ -72,7 +73,7 @@ function siteOf(world: Effect.Success<typeof CardWorld>, mode: Mode, slopbotAnsw
   })
   const binding = slopbotAnswers ? bindingOf((request) => slopbot.fetch(request, {}, context)) : statusOf(500)
   const errands = cardErrands(binding)
-  const site = worker({ services: () => Layer.mergeAll(world.services, session, roles, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, payeeNameRoutes, cardOperatorRoutes) })
+  const site = worker({ services: () => Layer.mergeAll(world.services, session, roles, cardServiceVia(cards), errands, payees, valueQueueAccess(operatorToken)), routes: Layer.mergeAll(cardRoutes, payeeNameRoutes, taxFormRoutes, cardOperatorRoutes) })
 
   effect function sent(request: Request) {
     return try orDie(tryPromise(async () => await answerOf(await site.fetch(request, {}, context))))

@@ -1,4 +1,5 @@
-// spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
+// spec/operations/termsDates.md, "A release stops while the date of any card or maintainer terms still lies ahead"; spec/cards/payouts.md, "Payouts have their own switch, and recording sends nothing"; spec/operations/release.md, "Workers publish before the static site, each only when its own release variable is enabled"; spec/fees/runtime.md, "The release variable gates production publication, never a running Worker"; spec/fees/distributionFunding.md, "The mode is off, dry run or live; staging stays off and live needs the recorded binding and activation"; spec/operations/release.md, "Slopbot, the card service and the site release with one card mode and one list of repositories"
+import { termsDates, termsMayShip } from "../../../gen/operations__termsDates.effect.vibe"
 import { type Environment, cardsPublishable } from "../../../gen/operations__release.effect.vibe"
 import { byteOrder } from "../manifest/inventory.vibe"
 
@@ -311,6 +312,11 @@ function payoutIssue(reviewed: ReadonlyArray<Reviewed>) {
   const required = new Set(cards?.file.expectedSecrets)
   const missing = payoutSecrets.filter((name) => !required.has(name))
   return missing.length === 0 ? undefined : `CARD_PAYOUT_MODE is live, so expectedSecrets of slop-cards must list ${missing.join(", ")}`
+}
+
+export function termsIssue(today: string, dates: ReadonlyArray<string> = termsDates) {
+  const ahead = dates.find((date) => !termsMayShip(Math.ceil((Date.parse(date) - Date.parse(today)) / 86_400_000)))
+  return ahead === undefined ? undefined : `terms are dated ${ahead}, which is later than today, ${today}: set the date in spec/cards to the day of the release`
 }
 
 export function isolationIssue(reviewed: ReadonlyArray<Reviewed>) {

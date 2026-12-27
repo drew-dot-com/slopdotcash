@@ -7,6 +7,7 @@ export const CARD_ACCOUNTS_PATH = "/api/v1/operator/card-accounts"
 export const CARD_TOTALS_PATH = "/api/v1/operator/card-totals"
 export const CARD_PAYEES_PATH = "/api/v1/operator/card-payees"
 export const CARD_PAYEE_NAMES_PATH = "/api/v1/admin/card-payee-names"
+export const CARD_TAX_FORMS_PATH = "/api/v1/admin/card-tax-forms"
 export const cardNoticePath = `${root}/stripe` as const
 export const cardPayoutNoticePath = `${root}/payouts/stripe` as const
 
@@ -138,6 +139,29 @@ export schema CardPayeeNamesView {
   readonly names: ReadonlyArray<CardPayeeNameView>
 }
 
+export schema CardTaxFormPerson {
+  readonly githubId: number
+  readonly login: string
+  readonly repositories: ReadonlyArray<string>
+  readonly name: string | null
+  readonly form: boolean
+}
+
+export schema CardCoinPerson {
+  readonly githubId: number
+  readonly login: string | null
+  readonly paidMinor: number
+  readonly waitingMinor: number
+  readonly form: boolean
+}
+
+export schema CardTaxFormsView {
+  readonly on: true
+  readonly mayRecord: boolean
+  readonly people: ReadonlyArray<CardTaxFormPerson>
+  readonly coinPeople: ReadonlyArray<CardCoinPerson>
+}
+
 export schema CardPayeeOnlyView {
   readonly on: true
   readonly payeeOnly: true
@@ -178,6 +202,7 @@ export schema CardEarnBody { readonly repository: string; readonly termsVersion:
 export schema CardWalletBody { readonly repository: string; readonly address: string | null }
 export schema CardPayeeBody { readonly repository: string; readonly login: string | null; readonly termsVersion?: string; readonly confirm?: boolean }
 export schema CardPayeeNameBody { readonly githubId: number; readonly name: string; readonly entryId: string; readonly decision: "another-person" | "listed"; readonly reason: string }
+export schema CardTaxFormBody { readonly githubId: number; readonly name: string; readonly kind: "W-9" | "W-8BEN" | "W-8BEN-E" | "other"; readonly signedOn: string; readonly expiresOn: string | null }
 export schema CardPayeeOpenBody { readonly repository: string; readonly country: string; readonly entity: "person" | "company"; readonly email: string }
 schema CardNoticeTaken { readonly received: true }
 
@@ -199,6 +224,8 @@ export const cardPayee = route({ method: "PUT", path: `${root}/repositories/paye
 export const cardPayeeOpen = route({ method: "POST", path: `${root}/repositories/payee/open`, access: "sessionWrite", limitKib: 2, request: CardPayeeOpenBody, answer: CardStartView, ...privately })
 export const cardPayeeNames = route({ method: "GET", path: CARD_PAYEE_NAMES_PATH, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, CardPayeeNamesView]), ...privately })
 export const cardPayeeNameDecide = route({ method: "POST", path: CARD_PAYEE_NAMES_PATH, access: "sessionWrite", limitKib: 8, request: CardPayeeNameBody, answer: CardPayeeNamesView, ...privately })
+export const cardTaxForms = route({ method: "GET", path: CARD_TAX_FORMS_PATH, access: "session", limitKib: 1, request: undefined, answer: Schema.Union([CardsAreNotOn, CardTaxFormsView]), ...privately })
+export const cardTaxFormRecord = route({ method: "POST", path: CARD_TAX_FORMS_PATH, access: "sessionWrite", limitKib: 4, request: CardTaxFormBody, answer: CardTaxFormsView, ...privately })
 export const cardPayoutNotice = route({ method: "POST", path: cardPayoutNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 export const cardNotice = route({ method: "POST", path: cardNoticePath, access: "public", limitKib: 256, request: undefined, answer: CardNoticeTaken, rejected: "cards_unavailable", cache: "no-store" })
 
@@ -219,6 +246,8 @@ export const cardsApi: ReadonlyArray<AnyRoute> = [
   cardPayeeOpen,
   cardPayeeNames,
   cardPayeeNameDecide,
+  cardTaxForms,
+  cardTaxFormRecord,
   cardNotice,
   cardPayoutNotice,
 ]

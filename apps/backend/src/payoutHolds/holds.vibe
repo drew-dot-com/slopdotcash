@@ -110,6 +110,11 @@ export effect function mayApprovePayoutWallet(githubUserId: string | number, add
   return mayApproveWallet(try payoutHold(githubUserId), facts.readable, facts.listed)
 }
 
+export effect function payoutWalletFacts(githubUserId: string | number, address: string) {
+  const { readable, listed } = walletFacts(address) catch () => ({ readable: false, listed: false })
+  return { answer: try payoutHold(githubUserId), readable, listed }
+}
+
 export effect function payoutWalletRefused(githubUserId: string | number, address: string) {
   const facts = walletFacts(address) catch () => ({ readable: false, listed: false })
   return refusesWallet(try payoutHold(githubUserId), facts.listed)

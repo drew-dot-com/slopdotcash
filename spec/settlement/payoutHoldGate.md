@@ -45,7 +45,11 @@ mined first, it stands, and the hold still stops the payments. After a release
 a fresh approval is signed. An answer that could not be read withdraws nothing:
 the approval waits, unsent. When a fee limit or a high network fee keeps the empty
 transfer from being mined for an hour, an administrator gets the same
-[email](../backend/payoutHolds.md) as for a payment. A Solana approval that is not mined expires by
+[email](../backend/payoutHolds.md) as for a payment. The hour starts on the first
+run that finds the approval unsettled and its account held, before anything
+else about it is checked. A run that cannot read the hold neither starts nor
+ends that hour. So an approval is told of too when another check
+fails on every run, or when a prize factory is frozen. A Solana approval that is not mined expires by
 itself.
 
 ```quint

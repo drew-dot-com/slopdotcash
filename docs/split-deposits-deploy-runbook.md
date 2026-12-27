@@ -101,8 +101,8 @@ Never roll the fee converter back once it has signed a payment to a project
 (`project_payments` has a row with a `tx_id`). An older converter does not know that
 payment: it would not follow it, could take its place in line with another send, and
 does not keep the projects' part apart from the money the buyback spends. To stop
-payments, set `PROJECT_PAYMENT_MODE` to `record` or `off` and release. A signed payment
-is still followed.
+payments, set `PROJECT_PAYMENT_MODE` to `record` and release, as described below. A signed
+payment is still followed. Do not use the converter's own `off`, which stops that too.
 
 Never roll the site or the payment approvers (the attester Workers) back past the
 release that brought migration `0284_payout_holds.sql` once a month was proposed under
@@ -141,7 +141,32 @@ network may wait behind it.
 3. The next run sends the empty transaction by itself. The email stops once it is mined.
    Do not send anything by hand from the sender's wallet, and do not edit its journal.
 
-To stop, set `CARD_MODE` to `paused` and release. Paused offers nothing and keeps
+## Stop payments, or the card gate
+
+There are three switches. Pausing the cards does not stop payments of stablecoin parts:
+
+| To stop | Set | In |
+|---|---|---|
+| Payments of stablecoin parts | `PROJECT_PAYMENT_MODE` to `record` | `apps/fees/wrangler/feeConverter.production.jsonc` |
+| Bank payouts | `CARD_PAYOUT_MODE` to `record` | `apps/cards/wrangler/cards.production.jsonc` |
+| Card charges, bank payouts and new deposits | `CARD_MODE` to `paused` | the production settings of Slopbot, the card service and the site, all three in one change |
+
+Merge the change into `main` and start the release by hand at once:
+
+```sh
+gh workflow run deploy.yml --repo SlopDotCash/slopdotcash --ref main \
+  -f use_published_data=true -f skip_proofs=true -f skip_browser_tests=true -f skip_tests=true
+```
+
+`skip_tests=true` is needed. The tests that tie each switch to its public words fail
+until the words are changed too, and in an emergency the words come after. The checks
+that are part of publishing still run. It takes tens of minutes, and the switch counts
+only once that release has published the service. A payment already sent is still followed.
+
+If a Stripe payout key leaked, revoke it at Stripe first. That stops it at once,
+without a release.
+
+`paused` for the cards offers nothing and keeps
 nothing, and deposits still go back. Do not use `off` once an address is published: it
 settles nothing, and payers would have to wait 45 days to take their deposits back
 themselves.
